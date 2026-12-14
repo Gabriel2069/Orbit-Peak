@@ -9,6 +9,13 @@ import Foundation
 import Security
 
 enum KeychainStore {
+    // Scope every upstream keychain service to Peak, without reading or changing
+    // the original application's keychain records.
+    private static func peakService(_ service: String) -> String {
+        if service.hasPrefix("io.github.gabriel2069.orbitpeak") { return service }
+        return "io.github.gabriel2069.orbitpeak.local." + service
+    }
+
 
     static func setItem(
         service: String,
@@ -19,7 +26,7 @@ enum KeychainStore {
     ) -> OSStatus {
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
+            kSecAttrService as String: peakService(service),
             kSecAttrAccount as String: account
         ]
         if let synchronizable { query[kSecAttrSynchronizable as String] = synchronizable }
@@ -52,7 +59,7 @@ enum KeychainStore {
     ) -> OSStatus {
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
+            kSecAttrService as String: peakService(service),
             kSecAttrAccount as String: account,
             kSecValueData as String: data
         ]
@@ -69,7 +76,7 @@ enum KeychainStore {
     ) -> (data: Data?, status: OSStatus) {
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
+            kSecAttrService as String: peakService(service),
             kSecAttrAccount as String: account,
             kSecReturnData as String: kCFBooleanTrue!,
             kSecMatchLimit as String: kSecMatchLimitOne
@@ -90,7 +97,7 @@ enum KeychainStore {
     ) -> OSStatus {
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
+            kSecAttrService as String: peakService(service),
             kSecAttrAccount as String: account
         ]
         if let accessible { query[kSecAttrAccessible as String] = accessible }

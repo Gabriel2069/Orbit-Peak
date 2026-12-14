@@ -33,3 +33,38 @@ data["FirebaseCrashlyticsCollectionEnabled"] = False
 data["firebase_performance_collection_enabled"] = False
 with info.open("wb") as f:
     plistlib.dump(data, f, sort_keys=False)
+
+# Keep localization keys stable for callers and old backups; replace display
+# values only, including the source-language fallback. Never rename licenses.
+import json
+def brand(value):
+    return re.sub(r"\bSapphire\b", "Orbit Peak", value)
+def rename_units(node):
+    if isinstance(node, dict):
+        if isinstance(node.get("value"), str):
+            node["value"] = brand(node["value"])
+        for v in node.values():
+            rename_units(v)
+    elif isinstance(node, list):
+        for v in node:
+            rename_units(v)
+for catalog in (app / "Localizable.xcstrings", app / "App" / "InfoPlist.xcstrings"):
+    data = json.loads(catalog.read_text(encoding="utf-8"))
+    for key, entry in data.get("strings", {}).items():
+        if not isinstance(entry, dict):
+            continue
+        localizations = entry.setdefault("localizations", {})
+        if "Sapphire" in key and not key.startswith(("com.", "http")):
+            # Source-language key may otherwise be used verbatim.
+            if "en" not in localizations:
+                localizations["en"] = {"stringUnit": {"state": "translated", "value": brand(key)}}
+        rename_units(localizations)
+    catalog.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+# Non-localized menus and plain application-name strings require an explicit
+# rename; preserve identifiers, source-credit notices and serialized backup keys.
+for p in (app / "App").rglob("*.swift"):
+    original = p.read_text(encoding="utf-8")
+    changed = original.replace('String(localized: "Quit Sapphire")', 'String(localized: "Quit Orbit Peak")')
+    changed = changed.replace('accessibilityDescription: "Sapphire Launchpad"', 'accessibilityDescription: "Orbit Peak Launchpad"')
+    if changed != original:
+        p.write_text(changed, encoding="utf-8")

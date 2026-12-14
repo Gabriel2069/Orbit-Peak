@@ -145,7 +145,7 @@ enum AppVersionOrdering {
 
 enum SapphireVersionOrdering {
     static func compare(_ lhs: String, _ rhs: String) -> ComparisonResult {
-        AppVersionOrdering.compareSapphireMarketing(lhs, rhs)
+        AppVersionOrdering.compare(lhs, rhs)
     }
 
     static func isNewer(_ candidate: String, than current: String) -> Bool {
@@ -458,7 +458,7 @@ class UpdateChecker: NSObject, ObservableObject, @preconcurrency URLSessionDownl
             let fetched = try await fetchReleasesWithRetry()
             isUsingCachedReleaseData = fetched.usedCache
             let releases = fetched.releases.filter { !$0.draft }
-            let eligible = channel == .beta ? releases : releases.filter { !$0.prerelease }
+            let eligible = releases.filter { Self.preferredUpdateAsset(in: $0) != nil }
             guard let release = eligible.max(by: {
                 SapphireVersionOrdering.compare($0.marketingVersion, $1.marketingVersion) == .orderedAscending
             }) else {
@@ -478,10 +478,7 @@ class UpdateChecker: NSObject, ObservableObject, @preconcurrency URLSessionDownl
                     throw UpdateMetadataError.noEligibleAsset
                 }
                 applyStatus(.available(version: latestVersion, asset: asset))
-                if SettingsModel.shared.current.automaticUpdateChecksEnabled,
-                   SettingsModel.shared.current.automaticallyDownloadSapphireUpdates {
-                    downloadUpdate(asset: asset, version: latestVersion)
-                }
+
             } else {
                 applyStatus(.upToDate)
             }
@@ -962,9 +959,7 @@ class UpdateChecker: NSObject, ObservableObject, @preconcurrency URLSessionDownl
         }
         // The public preview is ad-hoc signed. Keep updates manual rather than
         // weakening the original publisher validation or invoking its root helper.
-        if let releases = URL(string: "https://github.com/Gabriel2069/Orbit-Peak/releases") {
-            NSWorkspace.shared.open(releases)
-        }
+        NSWorkspace.shared.open(asset.browserDownloadUrl)
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {

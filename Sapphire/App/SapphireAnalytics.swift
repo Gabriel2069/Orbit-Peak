@@ -10,7 +10,7 @@ import FirebaseCrashlytics
 @MainActor
 enum SapphireAnalytics {
     static var isEnabled: Bool {
-        SettingsModel.shared.current.googleAnalyticsEnabled
+        false
     }
 
     private static var isBootstrapped = false

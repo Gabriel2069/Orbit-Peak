@@ -1703,8 +1703,6 @@ struct GeneralSettingsView: View {
                         Divider().padding(.leading, 20)
                     }
 
-                    ToggleRow(title: "Google Analytics", description: "Send anonymous usage events to Google to help improve Sapphire. Disable this to opt out of analytics collection.", isOn: $settings.settings.googleAnalyticsEnabled)
-                    Divider().padding(.leading, 20)
 
                     ToggleRow(
                         title: "Swipe to Hide Notch",
@@ -7020,23 +7018,14 @@ struct BatterySettingsView: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading) {
                 Text("Battery").font(.largeTitle.bold()).padding(.bottom, 10)
-                ModernSegmentedPicker(
-                    selection: $selectedTab,
-                    options: ["Statistics", "Configuration"],
-                    title: { $0 == "Statistics" ? "Statistics" : "Configuration" }
-                )
-                .padding(.bottom, 5)
+
 
             }
             .padding(.horizontal, 25).padding(.top, 25)
 
             Spacer()
 
-            if selectedTab == "Statistics" {
-                ModernBatteryStatsView()
-            } else {
-                BatteryConfigurationView()
-            }
+            ModernBatteryStatsView()
         }
         .animation(.easeInOut(duration: 0.2), value: selectedTab)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -7470,7 +7459,6 @@ struct ModernBatteryStatsView: View {
     @StateObject private var viewModel = BatteryStatsViewModel()
     @StateObject private var historyViewModel = BatteryHistoryViewModel()
     @StateObject private var energyViewModel = EnergyViewModel()
-    @StateObject private var helperManager = HelperManager.shared
     @ObservedObject private var debugMode = DebugMode.shared
     @State private var selectedTimeRange: TimeRange = .last24Hours
 
@@ -7483,11 +7471,9 @@ struct ModernBatteryStatsView: View {
                     BatteryDebugMenu()
                 }
                 DateRangePickerView(selection: $selectedTimeRange)
-                HStack(spacing: 15) {
-                    HelperStatusBanner(helperManager: helperManager)
-                }
-                .padding()
-                .materialChartCard(accent: helperManager.status == .enabled ? MaterialChartPalette.tertiary : MaterialChartPalette.warning)
+                Text("Battery information is read locally. Advanced charging and fan controls are not included in this edition.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
 
                 HeroMetricsView(viewModel: viewModel)
 
@@ -11038,7 +11024,7 @@ struct AboutSettingsView: View {
                         .onTapGesture { handleDebugIconTap() }
                         .help(debugMode.isEnabled ? "Debug mode is ON — tap 5× quickly to disable" : "Tap 5× quickly to enable debug mode")
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Sapphire").font(.largeTitle.weight(.bold))
+                        Text("Orbit Peak").font(.largeTitle.weight(.bold))
                         Text(versionLabel).foregroundStyle(.secondary).textSelection(.enabled)
 
                         if debugMode.isEnabled {
@@ -11048,7 +11034,7 @@ struct AboutSettingsView: View {
                         }
 
                         HStack(spacing: 10) {
-                            Link(destination: URL(string: "https://sapphire-app.tech/")!) {
+                            Link(destination: URL(string: "https://github.com/Gabriel2069/Orbit-Peak/releases")!) {
                                 Image(systemName: "link")
                                     .resizable()
                                     .aspectRatio(contentMode: .fit)
@@ -11060,7 +11046,7 @@ struct AboutSettingsView: View {
                             }
                             .buttonStyle(PlainButtonStyle())
 
-                            Link(destination: URL(string: "https://github.com/cshariq/Sapphire")!) {
+                            Link(destination: URL(string: "https://github.com/Gabriel2069/Orbit-Peak")!) {
                                 Image("github_logo")
                                     .resizable()
                                     .renderingMode(.template)
@@ -11073,8 +11059,8 @@ struct AboutSettingsView: View {
                             }
                             .buttonStyle(PlainButtonStyle())
 
-                            Link(destination: URL(string: "https://discord.gg/TdRjC2kNnU")!) {
-                                Image("discord_logo")
+                            Link(destination: URL(string: "https://github.com/Gabriel2069/Orbit-Peak/issues")!) {
+                                Image(systemName: "exclamationmark.bubble")
                                     .resizable()
                                         .aspectRatio(contentMode: .fit)
                                     .frame(width: 18, height: 18)
@@ -11101,7 +11087,7 @@ struct AboutSettingsView: View {
                     }
                 }.modifier(SettingsContainerModifier()).onAppear(perform: permissionsManager.checkAllPermissions)
 
-                Text("© 2025 Shariq Charolia. All rights reserved.").font(.caption).foregroundStyle(.tertiary).frame(maxWidth: .infinity, alignment: .center).padding(.top, 20)
+                Text("Orbit Peak · Based on Sapphire by Shariq Charolia. Original notices and AGPL-3.0 license retained.").font(.caption).foregroundStyle(.tertiary).frame(maxWidth: .infinity, alignment: .center).padding(.top, 20)
             }.padding(25).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .onAppear {
                 ReleaseChannelPolicy.reconcileStoredPreference(&settingsModel.settings.value)
@@ -11289,43 +11275,6 @@ struct AboutSettingsView: View {
             }
 
             VStack(alignment: .leading, spacing: 0) {
-                Text("Release Channel")
-                    .font(.headline)
-                    .padding([.horizontal, .top])
-                Text("Choose which update channel to receive releases from.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal)
-                    .padding(.bottom, 10)
-
-                ModernChannelSwitcher(
-                    selection: releaseChannelBinding,
-                    hasBetaAccess: SubscriptionAccess.hasAccess(to: .betaSoftwareUpdates),
-                    isLockedToRunningBuild: false
-                )
-                .padding(.horizontal)
-                .padding(.bottom)
-
-                if BetaEntitlementRuntime.isBetaBuild && settingsModel.settings.releaseChannel == .stable {
-                    Text("You're on a beta build. Switching to Stable lets you install the latest stable release.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal)
-                        .padding(.bottom, 12)
-                } else if !SubscriptionAccess.hasAccess(to: .betaSoftwareUpdates) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "lock.fill").font(.caption2)
-                        Text("Beta access requires a Plus subscription or higher.")
-                            .font(.caption)
-                    }
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal)
-                    .padding(.bottom, 12)
-                }
-            }
-            .modifier(SettingsContainerModifier())
-
-            VStack(alignment: .leading, spacing: 0) {
                 Text("Update Preferences")
                     .font(.headline)
                     .padding([.horizontal, .top])
@@ -11334,14 +11283,6 @@ struct AboutSettingsView: View {
                     description: "Check after launch, wake, network recovery, and on a recurring schedule.",
                     isOn: $settingsModel.settings.automaticUpdateChecksEnabled
                 )
-                Divider().padding(.leading)
-                ToggleRow(
-                    title: "Download verified updates automatically",
-                    description: "Download in the background. Installation always waits for you.",
-                    isOn: $settingsModel.settings.automaticallyDownloadSapphireUpdates
-                )
-                .disabled(!settingsModel.settings.automaticUpdateChecksEnabled)
-                .opacity(settingsModel.settings.automaticUpdateChecksEnabled ? 1 : 0.5)
                 Divider().padding(.leading)
                 ToggleRow(
                     title: "Update notifications",

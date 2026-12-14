@@ -1269,7 +1269,7 @@ struct Settings: Codable, Equatable {
     var preventNotchExpandWhenLocked: Bool = false
     var releaseChannel: ReleaseChannel = .stable
     var automaticUpdateChecksEnabled: Bool = true
-    var automaticallyDownloadSapphireUpdates: Bool = true
+    var automaticallyDownloadSapphireUpdates: Bool = false
     var updateAvailableNotificationsEnabled: Bool = true
     var showUpdateAvailableLiveActivity: Bool = true
 
@@ -2202,7 +2202,7 @@ struct SettingsBackupPayload: Codable {
     let settings: Settings
 
     init(settings: Settings, exportedAt: Date = .now) {
-        self.appName = "Sapphire"
+        self.appName = "Orbit Peak"
         self.schemaVersion = 1
         self.exportedAt = exportedAt
         self.settings = settings
@@ -3461,6 +3461,8 @@ final class SettingsModel: ObservableObject {
         importedSettings.showSpotifySourceTab = false
         importedSettings.mediaSource = .system
         importedSettings.googleAnalyticsEnabled = false
+        importedSettings.batteryManagementEnabled = false
+        importedSettings.automaticallyDownloadSapphireUpdates = false
         importedSettings.normalizeCollectionOrders()
         settings = importedSettings
         lastNotchNavigationStack = importedSettings.lastNotchNavigationStack

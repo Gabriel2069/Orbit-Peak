@@ -45,7 +45,7 @@ struct OnboardingView: View {
                     case .welcome:
                         WelcomeStepView(onGetStarted: { currentStep = .permissions })
                     case .permissions:
-                        PermissionsStepView(onContinue: { currentStep = .helperInstallation })
+                        PermissionsStepView(onContinue: { currentStep = .corePreferences })
                     case .helperInstallation:
                         HelperInstallationStepView(onContinue: { currentStep = .privacyPolicy })
                     case .privacyPolicy:
@@ -69,7 +69,7 @@ struct OnboardingView: View {
                     case .corePreferences:
                         CorePreferencesStepView(onNext: { currentStep = .lockScreenSetup })
                     case .lockScreenSetup:
-                        LockScreenSetupStepView(onNext: { currentStep = .subscriptionOverview })
+                        LockScreenSetupStepView(onNext: { currentStep = .finish })
                     case .subscriptionOverview:
                         SubscriptionOverviewStepView(onNext: { currentStep = .finish })
                     case .finish:

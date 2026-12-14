@@ -1570,8 +1570,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         if isMainAppRunning && settingsModel.current.launchpadEnabled {
             if statusItem == nil {
                 statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-                statusItem?.autosaveName = "SapphireMainStatusItem"
-                seedStatusItemPreferredPositionIfNeeded(autosaveName: "SapphireMainStatusItem", seed: 3)
+                statusItem?.autosaveName = "OrbitPeakMainStatusItem"
+                seedStatusItemPreferredPositionIfNeeded(autosaveName: "OrbitPeakMainStatusItem", seed: 3)
 
                 statusItem?.button?.image = NSImage(
                     systemSymbolName: "square.grid.3x3.fill",
@@ -2103,8 +2103,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     }
 
     @objc func handleSubscriptionPaywallRequest(_ notification: Notification) {
-        openSettingsWindow()
-        NotificationCenter.default.post(name: .sapphireOpenAccountPane, object: nil)
+        let alert = NSAlert()
+        alert.messageText = "Not available in Orbit Peak"
+        alert.informativeText = "This feature needs components that are not included in the public local edition."
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
     }
 
     @objc func screenParametersChanged(notification: Notification) {

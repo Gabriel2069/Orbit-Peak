@@ -95,7 +95,7 @@ final class StatusBarController {
 
     // MARK: - Constants
     private enum Lengths { static let standard: CGFloat = 24; static let separator: CGFloat = 8; static let collapsed: CGFloat = 10_000 }
-    private enum AutosaveKeys { static let expandCollapse = "SapphireExpandCollapseItem"; static let separator = "SapphireSeparatorItem"; static let alwaysHidden = "SapphireAlwaysHiddenItem" }
+    private enum AutosaveKeys { static let expandCollapse = "OrbitPeakExpandCollapseItem"; static let separator = "OrbitPeakSeparatorItem"; static let alwaysHidden = "OrbitPeakAlwaysHiddenItem" }
 
     init() {
         self.isCollapsed = UserDefaults.standard.object(forKey: "SapphireIsCollapsed") as? Bool ?? false
@@ -1044,9 +1044,9 @@ final class StatusBarController {
         zenItem.state = isZenModeActive ? .on : .off
         menu.addItem(zenItem)
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Open Sapphire Setting", action: #selector(openPreferences), keyEquivalent: ",").target = self
+        menu.addItem(withTitle: "Open Orbit Peak Settings", action: #selector(openPreferences), keyEquivalent: ",").target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit Sapphire", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: "Quit Orbit Peak", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         return menu
     }
 
@@ -1063,7 +1063,7 @@ final class StatusBarController {
         }
         menu.addItem(withTitle: "Preferences", action: #selector(openPreferences), keyEquivalent: ",").target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit Sapphire", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: "Quit Orbit Peak", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         return menu
     }
 

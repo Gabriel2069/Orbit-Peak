@@ -10,7 +10,7 @@ import SwiftUI
 struct SettingsView: View {
     private let settings: SettingsModel
     @State private var editingSession: SettingsEditingSession
-    @State private var selectedSection: SettingsSection? = SettingsAssistant.isSupported ? .overview : .general
+    @State private var selectedSection: SettingsSection? = .general
     @State private var showAccountPane = false
 
     init(settings: SettingsModel = .shared) {
@@ -31,13 +31,7 @@ struct SettingsView: View {
                 )
                     .frame(width: 250)
 
-                if showAccountPane {
-                    AccountSettingsView()
-                        .id("account-pane")
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
-                } else {
-                    SettingsDetailView(selectedSection: selectedSection)
-                }
+                SettingsDetailView(selectedSection: selectedSection ?? .general)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -48,8 +42,8 @@ struct SettingsView: View {
         .preferredColorScheme(.dark)
         .onReceive(NotificationCenter.default.publisher(for: .sapphireOpenAccountPane)) { _ in
             withAnimation(.easeInOut(duration: 0.15)) {
-                showAccountPane = true
-                selectedSection = nil
+                showAccountPane = false
+                selectedSection = .about
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .sapphireSettingsWillClose)) { _ in

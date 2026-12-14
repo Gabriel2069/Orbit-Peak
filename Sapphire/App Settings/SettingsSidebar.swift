@@ -18,11 +18,10 @@ extension SettingsSection {
 
     static func sidebarGroups(includingOverview: Bool) -> [SettingsSidebarGroup] {
         [
-            .init(id: "general", title: String(localized: "General"), sections: (includingOverview ? [.overview] : []) + [.general, .keyboardShortcuts, .bluetoothUnlock, .intelligence, .nearbyShare, .continuity]),
+            .init(id: "general", title: String(localized: "General"), sections: [.general]),
             .init(id: "notch", title: String(localized: "Notch"), sections: [.appearance, .widgets, .liveActivities, .appActivities, .fileProgress, .lockScreen, .notifications, .hud]),
-            .init(id: "widgetsAndContent", title: String(localized: "Widgets & Content"), sections: [.music, .weather, .calendar, .sports, .finance, .battery, .audio, .bluetooth, .shortcuts, .fileShelf, .notes, .clipboard, .mirror, .caffeine]),
-            .init(id: "systemAndUtilities", title: String(localized: "System & Utilities"), sections: [.systemEnhance, .snapZones, .fractalWindows, .dockLayouts, .mediaOptimizer, .mouse, .monitoring, .devActivity, .emoji, .archives, .apps, .storage]),
-            .init(id: "focusAndSecurity", title: String(localized: "Focus & Security"), sections: [.eyeBreak, .focusSession, .appLock]),
+            .init(id: "widgetsAndContent", title: String(localized: "Widgets & Content"), sections: [.music, .weather, .calendar, .battery, .audio, .bluetooth, .fileShelf, .notes, .clipboard, .mirror, .caffeine]),
+            .init(id: "systemAndUtilities", title: String(localized: "System & Utilities"), sections: [.systemEnhance, .snapZones, .fractalWindows, .dockLayouts, .mediaOptimizer, .mouse, .devActivity, .emoji, .archives, .apps, .storage]),
             .init(id: "about", title: "", sections: [.about])
         ]
     }
@@ -77,16 +76,18 @@ struct SettingsSidebarView: View {
             .padding(.horizontal, 12)
             .padding(.bottom, 12)
 
-            // MARK: 2. Apple ID Style Account Sidebar Card (Below Search Bar)
-            SidebarAccountCardView(
-                subscriptionManager: subscriptionManager,
-                isSelected: showAccountPane
-            ) {
-                withAnimation(.easeInOut(duration: 0.15)) {
-                    showAccountPane = true
-                    selectedSection = nil
+            HStack(spacing: 12) {
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 42, height: 42)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Orbit Peak").font(.headline)
+                    Text("Local edition").font(.caption).foregroundStyle(.secondary)
                 }
+                Spacer()
             }
+            .padding(12)
 
             // MARK: 3. Settings Sections list
             List(selection: Binding(

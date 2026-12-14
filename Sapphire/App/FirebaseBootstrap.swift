@@ -20,38 +20,9 @@ enum FirebaseBootstrap {
     private(set) static var isFirestoreAvailable = false
     private static var isolatedFirestoreAppName: String?
 
-    static func configureIfNeeded() {
-        guard !isConfigured else { return }
-        #if DEBUG
-        AppCheck.setAppCheckProviderFactory(AppCheckDebugProviderFactory())
-        #else
-        AppCheck.setAppCheckProviderFactory(DeviceCheckProviderFactory())
-        #endif
-
-        var configureError: NSError?
-        let configured = SapphireTryObjC({
-            FirebaseApp.configure()
-        }, &configureError)
-        isConfigured = configured
-        if !configured {
-            firebaseBootstrapLog.error(
-                "FirebaseApp.configure failed: \(configureError?.localizedDescription ?? "unknown", privacy: .public)"
-            )
-            isFirestoreAvailable = false
-            return
-        }
-
-        prepareFirestore()
-    }
-
-    static func firestoreDatabase() -> Firestore? {
-        configureIfNeeded()
-        guard isConfigured, isFirestoreAvailable else { return nil }
-        if let name = isolatedFirestoreAppName, let app = FirebaseApp.app(name: name) {
-            return Firestore.firestore(app: app)
-        }
-        return Firestore.firestore()
-    }
+    // Peak does not connect to the upstream Firebase project.
+    static func configureIfNeeded() {}
+    static func firestoreDatabase() -> Firestore? { nil }
 
     private static func prepareFirestore() {
         let isolate = SapphireInstanceCoordination.shouldIsolateFirestorePersistence()
