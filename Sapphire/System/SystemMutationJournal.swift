@@ -47,7 +47,7 @@ final class SystemMutationJournal: @unchecked Sendable {
 
     private static var defaultURL: URL? {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("Sapphire", isDirectory: true)
+            .appendingPathComponent("Orbit Peak", isDirectory: true)
             .appendingPathComponent("SystemState", isDirectory: true)
             .appendingPathComponent("system-mutations.json", isDirectory: false)
     }

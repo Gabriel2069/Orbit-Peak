@@ -1230,7 +1230,7 @@ struct Settings: Codable, Equatable {
     var notchLiveActivityAppearance: NotchAppearanceSettings = .init()
     var launchAtLogin: Bool = true
     var hapticFeedbackEnabled: Bool = true
-    var googleAnalyticsEnabled: Bool = true
+    var googleAnalyticsEnabled: Bool = false
     var hideFromScreenSharing: Bool = false
     /// Seamless mode: present Sapphire to other apps as a background system process rather than a
     /// separate app window. Debug-gated in the UI and off by default; see SeamlessModeManager.
@@ -2360,7 +2360,7 @@ enum SettingsPersistence {
 
     static var directoryURL: URL {
         let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Sapphire", isDirectory: true)
+            .appendingPathComponent("Orbit Peak", isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
     }
@@ -3443,6 +3443,24 @@ final class SettingsModel: ObservableObject {
         let data = try Data(contentsOf: url)
         let importedPayload = try SettingsBackupDocument.decodePayload(from: data)
         var importedSettings = importedPayload.settings
+        importedSettings.nearbyShareEnabled = false
+        importedSettings.continuityEnabled = false
+        importedSettings.intelligenceEnabled = false
+        importedSettings.faceIDUnlockEnabled = false
+        importedSettings.faceIDKeepModelsInMemory = false
+        importedSettings.bluetoothUnlockEnabled = false
+        importedSettings.appLockEnabled = false
+        importedSettings.focusSessionIconEnabled = false
+        importedSettings.focusSessionWidgetEnabled = false
+        importedSettings.focusSessionLiveActivityEnabled = false
+        importedSettings.focusLiveActivityEnabled = false
+        importedSettings.monitoringMenuBarReadoutsEnabled = false
+        importedSettings.monitoringAlertsEnabled = false
+        importedSettings.eyeBreakLiveActivityEnabled = false
+        importedSettings.shortcutsWidgetEnabled = false
+        importedSettings.showSpotifySourceTab = false
+        importedSettings.mediaSource = .system
+        importedSettings.googleAnalyticsEnabled = false
         importedSettings.normalizeCollectionOrders()
         settings = importedSettings
         lastNotchNavigationStack = importedSettings.lastNotchNavigationStack

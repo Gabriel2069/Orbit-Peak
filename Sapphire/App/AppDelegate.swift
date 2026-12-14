@@ -472,10 +472,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                 ]
             )
         }
-        if launchMode == .normal {
-            SapphireBrowserIntegration.shared.start()
-        }
-        SandboxIntegration.shared.start()
+        // Browser/VM companion services are not part of the local Peak preview.
         CaffeineManager.shared.bootstrap()
 
         observeSettings()
@@ -501,7 +498,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
 
     @discardableResult
     private func routeAfterLaunch() -> Bool {
-        SapphireAnalytics.scheduleBootstrap(after: 1)
         if OnboardingLaunchPolicy.shouldShowOnboarding {
             showOnboardingWindow()
             return false
@@ -871,8 +867,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
 
         NotificationCenter.default.addObserver(self, selector: #selector(screenParametersChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         createNotchWindow()
-        archiveExtractor.reconcileDefaultHandlerIfNeeded()
-        dmgInstallerManager.reconcileDefaultHandlerIfNeeded()
+        // Do not claim system file associations in Peak.
         _ = circleToSearchManager
         _ = systemEnhanceWindowRegistry
         systemEnhanceDockPreviewController.start()

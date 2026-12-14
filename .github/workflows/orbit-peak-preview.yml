@@ -1,4 +1,4 @@
-name: Orbit Peak preview build
+name: Orbit Peak public build
 
 on:
   workflow_dispatch:
@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/orbit-peak-preview.yml'
+      - 'script/peak_prepare_public.py'
       - 'Sapphire/**'
       - 'Sapphire.xcodeproj/**'
       - 'config/**'
@@ -27,6 +28,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - name: Prepare independent public app
+        run: python3 script/peak_prepare_public.py
       - name: Compile public Apple Silicon sources
         shell: bash
         run: |
@@ -39,24 +42,43 @@ jobs:
             -onlyUsePackageVersionsFromResolvedFile \
             -destination 'platform=macOS,arch=arm64' \
             CODE_SIGNING_ALLOWED=NO build 2>&1 | tee "$RUNNER_TEMP/peak-build.log"
-      - name: Package diagnostic disk image (not an installable release)
+      - name: Package and verify independent user-mode DMG
         shell: bash
         run: |
           set -euo pipefail
-          APP="$RUNNER_TEMP/PeakBuild/Build/Products/Release/Sapphire.app"
-          test -d "$APP"
-          test -f "$APP/Contents/MacOS/Sapphire"
-          lipo -verify_arch arm64 "$APP/Contents/MacOS/Sapphire"
-          mkdir -p "$RUNNER_TEMP/PeakImage" dist
-          ditto "$APP" "$RUNNER_TEMP/PeakImage/Orbit Peak Preview.app"
-          printf '%s\n' 'DIAGNOSTIC ONLY. This unsigned preview retains upstream service and bundle identifiers. Do not install or launch it alongside Sapphire. A separate identity and helper audit are required before distribution.' > "$RUNNER_TEMP/PeakImage/READ-ME-FIRST.txt"
-          hdiutil create -ov -volname 'Orbit Peak diagnostic' -srcfolder "$RUNNER_TEMP/PeakImage" -format UDZO dist/Orbit-Peak-diagnostic-arm64.dmg
-          hdiutil verify dist/Orbit-Peak-diagnostic-arm64.dmg
-          (cd dist && shasum -a 256 *.dmg > SHA256SUMS.txt)
-      - name: Upload diagnostic DMG
+          SOURCE="$RUNNER_TEMP/PeakBuild/Build/Products/Release/Sapphire.app"
+          STAGE="$RUNNER_TEMP/PeakImage"
+          APP="$STAGE/Orbit Peak.app"
+          mkdir -p "$STAGE" dist
+          ditto "$SOURCE" "$APP"
+          INFO="$APP/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$INFO" | grep -Fx io.github.gabriel2069.orbitpeak
+          EXE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$INFO")"
+          test -f "$APP/Contents/MacOS/$EXE"
+          lipo -archs "$APP/Contents/MacOS/$EXE" | tr ' ' '\n' | grep -Fx arm64
+          VERSION="3.6.$GITHUB_RUN_NUMBER"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$INFO"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $GITHUB_RUN_NUMBER" "$INFO"
+          /usr/libexec/PlistBuddy -c 'Set :CFBundleName Orbit Peak' "$INFO" || /usr/libexec/PlistBuddy -c 'Add :CFBundleName string Orbit Peak' "$INFO"
+          # Remove privileged service and private placeholder extensions from the staged copy only.
+          rm -rf "$APP/Contents/Library/LaunchDaemons" "$APP/Contents/Library/LaunchServices" \
+            "$APP/Contents/Library/SystemExtensions" "$APP/Contents/PlugIns" \
+            "$APP/Contents/MacOS/com.shariq.sapphireHelper" "$APP/Contents/Library/LoginItems"
+          if find "$APP" -name 'com.shariq.sapphireHelper*' -o -name '*.dext' -o -name '*.systemextension' | grep -q .; then
+            echo 'Unexpected privileged component remains'; exit 1
+          fi
+          # No paid developer identity or notarization. Do not grant upstream entitlements.
+          codesign --force --deep --sign - --timestamp=none "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          ln -s /Applications "$STAGE/Applications"
+          printf '%s\n' 'Orbit Peak public preview. Quit Sapphire before opening Peak. This is an ad-hoc signed, non-notarized build. Import your backup in Settings. Privileged battery controls and private extensions are not included. No automated runtime validation has been completed.' > "$STAGE/READ-ME.txt"
+          hdiutil create -ov -volname 'Orbit Peak' -srcfolder "$STAGE" -format UDZO dist/Orbit-Peak-arm64.dmg
+          hdiutil verify dist/Orbit-Peak-arm64.dmg
+          (cd dist && shasum -a 256 Orbit-Peak-arm64.dmg > SHA256SUMS.txt)
+      - name: Upload verified DMG
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: orbit-peak-diagnostic-arm64
+          name: orbit-peak-arm64
           path: dist/
           if-no-files-found: error
           retention-days: 7
@@ -68,3 +90,29 @@ jobs:
           path: ${{ runner.temp }}/peak-build.log
           if-no-files-found: warn
           retention-days: 7
+  publish:
+    needs: compile
+    if: github.repository == 'Gabriel2069/Orbit-Peak' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: orbit-peak-arm64
+          path: dist
+      - name: Verify checksum and publish preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          tag="v3.6.$GITHUB_RUN_NUMBER"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo 'Release already exists; refusing to replace published assets.'
+            exit 1
+          fi
+          gh release create "$tag" dist/Orbit-Peak-arm64.dmg dist/SHA256SUMS.txt \
+            --target "$GITHUB_SHA" --prerelease --title "Orbit Peak 3.6.$GITHUB_RUN_NUMBER (public preview)" \
+            --notes 'Public-source Apple Silicon preview. Ad-hoc signed, not notarized. Quit Sapphire before running Peak. No privileged helper or private extensions. Runtime and settings import still require local validation. Updates currently use manual release downloads.'
