@@ -1,0 +1,70 @@
+name: Orbit Peak preview build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/orbit-peak-preview.yml'
+      - 'Sapphire/**'
+      - 'Sapphire.xcodeproj/**'
+      - 'config/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: orbit-peak-preview
+  cancel-in-progress: true
+
+jobs:
+  compile:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.1.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Compile public Apple Silicon sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild -project Sapphire.xcodeproj -scheme Sapphire \
+            -configuration Release -xcconfig config/LocalPublic.xcconfig \
+            -derivedDataPath "$RUNNER_TEMP/PeakBuild" \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/PeakPackages" \
+            -onlyUsePackageVersionsFromResolvedFile \
+            -destination 'platform=macOS,arch=arm64' \
+            CODE_SIGNING_ALLOWED=NO build 2>&1 | tee "$RUNNER_TEMP/peak-build.log"
+      - name: Package diagnostic disk image (not an installable release)
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/PeakBuild/Build/Products/Release/Sapphire.app"
+          test -d "$APP"
+          test -f "$APP/Contents/MacOS/Sapphire"
+          lipo -verify_arch arm64 "$APP/Contents/MacOS/Sapphire"
+          mkdir -p "$RUNNER_TEMP/PeakImage" dist
+          ditto "$APP" "$RUNNER_TEMP/PeakImage/Orbit Peak Preview.app"
+          printf '%s\n' 'DIAGNOSTIC ONLY. This unsigned preview retains upstream service and bundle identifiers. Do not install or launch it alongside Sapphire. A separate identity and helper audit are required before distribution.' > "$RUNNER_TEMP/PeakImage/READ-ME-FIRST.txt"
+          hdiutil create -ov -volname 'Orbit Peak diagnostic' -srcfolder "$RUNNER_TEMP/PeakImage" -format UDZO dist/Orbit-Peak-diagnostic-arm64.dmg
+          hdiutil verify dist/Orbit-Peak-diagnostic-arm64.dmg
+          (cd dist && shasum -a 256 *.dmg > SHA256SUMS.txt)
+      - name: Upload diagnostic DMG
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: orbit-peak-diagnostic-arm64
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: orbit-peak-build-log
+          path: ${{ runner.temp }}/peak-build.log
+          if-no-files-found: warn
+          retention-days: 7
