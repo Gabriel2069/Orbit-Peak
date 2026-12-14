@@ -12,6 +12,8 @@ import CoreBluetooth
 import UniformTypeIdentifiers
 import EventKit
 import AppKit
+import Vision
+import ImageIO
 
 private extension SensorGroup {
     var displayName: String {
@@ -2132,15 +2134,18 @@ struct CustomNotchConfigView: View {
 }
 
 struct FileShelfSettingsView: View {
+    @Environment(\.peakMidnightSettings) private var midnight
     @EditingSettings var settings: SettingsEditingSession
     private var continuity: ContinuityManager { .shared }
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
-                Text("File Shelf")
-                    .font(.largeTitle.bold())
-                    .padding(.bottom)
+                PeakMidnightPageHeading(section: .fileShelf, title: "File Shelf")
+                if midnight {
+                    PeakMidnightModuleHero(section: .fileShelf)
+                    PeakShelfWorkbench()
+                }
 
                 VStack(alignment: .leading, spacing: 0) {
                     ToggleRow(
@@ -2269,6 +2274,7 @@ struct NotesSettingsView: View {
 }
 
 struct ClipboardSettingsView: View {
+    @Environment(\.peakMidnightSettings) private var midnight
     @EditingSettings var settings: SettingsEditingSession
     @State private var historyCount = 0
     @ObservedObject private var shortcutRecorder = GlobalShortcutRecorder.shared
@@ -2361,9 +2367,11 @@ struct ClipboardSettingsView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
-                Text("Clipboard")
-                    .font(.largeTitle.bold())
-                    .padding(.bottom)
+                PeakMidnightPageHeading(section: .clipboard, title: "Clipboard")
+                if midnight {
+                    PeakMidnightModuleHero(section: .clipboard)
+                    PeakClipboardWorkbench()
+                }
 
                 RequiredPermissionsView(section: .clipboard)
 
@@ -2705,14 +2713,14 @@ struct ClipboardSettingsView: View {
 }
 
 struct MirrorSettingsView: View {
+    @Environment(\.peakMidnightSettings) private var midnight
     @EditingSettings var settings: SettingsEditingSession
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
-                Text("Mirror")
-                    .font(.largeTitle.bold())
-                    .padding(.bottom)
+                PeakMidnightPageHeading(section: .mirror, title: "Mirror")
+                if midnight { PeakMidnightModuleHero(section: .mirror) }
 
                 VStack(alignment: .leading, spacing: 0) {
                     ToggleRow(
@@ -4277,6 +4285,7 @@ private struct SnapDragToNotchHint: View {
 }
 
 struct SnapZonesSettingsView: View {
+    @Environment(\.peakMidnightSettings) private var midnight
     @EditingSettings var settings: SettingsEditingSession
     @ObservedObject private var appFetcher = SystemAppFetcher.shared
 
@@ -4315,9 +4324,8 @@ struct SnapZonesSettingsView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 25) {
-                Text("Snap Zones & Planes")
-                    .font(.system(size: 32, weight: .bold))
-                    .padding(.bottom, 5)
+                PeakMidnightPageHeading(section: .snapZones, title: "Snap Zones & Planes")
+                if midnight { PeakMidnightModuleHero(section: .snapZones) }
 
                 VStack(alignment: .leading, spacing: 0) {
                     ToggleRow(
@@ -14468,5 +14476,314 @@ private struct PeakSportsBoardView: View {
         } catch {
             errorMessage = String(localized: "Could not load the football schedule. Try again later.")
         }
+    }
+}
+
+
+// Orbit Vault functionality within Peak. Original implementation using the
+// existing local ClipboardManager; no additional pasteboard capture service.
+private struct PeakClipboardWorkbench: View {
+    @ObservedObject private var clipboard = ClipboardManager.shared
+    @State private var query = ""
+    @State private var pinnedOnly = false
+    @State private var draft = ""
+    @State private var status = ""
+    @State private var ocrRunning = false
+    @State private var ocrGeneration = UUID()
+    @State private var limit = 30
+
+    private var matches: [ClipboardItem] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return clipboard.recentItems.filter { item in
+            (!pinnedOnly || item.isPinned) &&
+            (q.isEmpty || item.preview.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    PeakMidnightModuleIcon(symbol: "doc.on.clipboard", size: 34)
+                    Text("Histórico do clipboard").font(.headline)
+                    Spacer(minLength: 0)
+                    Text(verbatim: "\(matches.count)")
+                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(PeakMidnightPalette.glacier)
+                }
+                ClearableSearchField(placeholder: "Buscar no histórico", text: $query)
+                    .padding(10).background(PeakMidnightSurface(radius: 12))
+                    .onChange(of: query) { _, _ in limit = 30 }
+                Toggle("Somente fixados", isOn: $pinnedOnly)
+                    .onChange(of: pinnedOnly) { _, _ in limit = 30 }
+                if matches.isEmpty {
+                    Text("Nenhum item disponível. A captura depende das preferências de clipboard abaixo.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                ForEach(Array(matches.prefix(limit))) { item in
+                    HStack(alignment: .center, spacing: 9) {
+                        PeakMidnightModuleIcon(symbol: icon(for: item.kind), size: 27)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(item.preview).font(.system(size: 13, weight: .medium)).lineLimit(2)
+                            Text(item.copiedAt.formatted(date: .abbreviated, time: .shortened))
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 4)
+                        Button {
+                            clipboard.togglePin(id: item.id)
+                        } label: {
+                            Image(systemName: item.isPinned ? "pin.fill" : "pin")
+                        }
+                        .buttonStyle(PeakMidnightActionStyle())
+                        .accessibilityLabel(item.isPinned ? "Desafixar" : "Fixar")
+                        Button {
+                            let accepted = clipboard.copyItem(item) { success in
+                                status = success ? "Copiado." : "Não foi possível copiar."
+                            }
+                            if !accepted { status = "O item original não está disponível." }
+                        } label: {
+                            Image(systemName: "doc.on.doc")
+                        }
+                        .buttonStyle(PeakMidnightActionStyle())
+                        .accessibilityLabel("Copiar item")
+                    }
+                    .padding(8)
+                    .background(PeakMidnightSurface(radius: 12))
+                }
+                if matches.count > limit {
+                    Button("Mostrar mais") { limit += 30 }
+                        .buttonStyle(PeakMidnightActionStyle())
+                }
+            }
+            .padding(17).background(PeakMidnightSurface(radius: 19))
+
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    PeakMidnightModuleIcon(symbol: "text.viewfinder", size: 34)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Ferramentas de texto").font(.headline)
+                        Text("Processamento local, apenas por solicitação.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                TextEditor(text: $draft)
+                    .font(.system(size: 13))
+                    .scrollContentBackground(.hidden)
+                    .frame(minHeight: 100, maxHeight: 180)
+                    .padding(8).background(PeakMidnightSurface(radius: 12))
+                    .accessibilityLabel("Texto para editar ou reconhecer")
+                ViewThatFits(in: .horizontal) {
+                    HStack { textTools; Spacer(minLength: 0) }
+                    VStack(alignment: .leading, spacing: 8) { textTools }
+                }
+                HStack {
+                    Button {
+                        chooseImage()
+                    } label: {
+                        Label("OCR de imagem", systemImage: "text.viewfinder")
+                    }
+                    .buttonStyle(PeakMidnightActionStyle())
+                    .disabled(ocrRunning)
+                    if ocrRunning { ProgressView().controlSize(.small) }
+                    Spacer(minLength: 0)
+                    Button("Copiar resultado") {
+                        clipboard.writePlainText(draft) { success in
+                            status = success ? "Resultado copiado." : "Não foi possível copiar."
+                        }
+                    }
+                    .buttonStyle(PeakMidnightActionStyle(prominent: true))
+                    .disabled(draft.isEmpty)
+                }
+                if !status.isEmpty {
+                    Text(status).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .padding(17).background(PeakMidnightSurface(radius: 19))
+        }
+        .onDisappear { ocrGeneration = UUID(); ocrRunning = false }
+    }
+
+    @ViewBuilder private var textTools: some View {
+        Button("Colar texto") {
+            if let text = NSPasteboard.general.string(forType: .string) {
+                draft = text
+            } else {
+                status = "O clipboard não contém texto."
+            }
+        }.buttonStyle(PeakMidnightActionStyle())
+        Button("Limpar link") {
+            guard let cleaned = Self.cleanedTrackingURL(draft) else {
+                status = "Use um link HTTP/HTTPS sem parâmetros de assinatura."
+                return
+            }
+            if cleaned == draft.trimmingCharacters(in: .whitespacesAndNewlines) {
+                status = "Nenhum parâmetro de rastreamento conhecido."
+            } else {
+                draft = cleaned
+                status = "Link limpo. Confira antes de copiar."
+            }
+        }.buttonStyle(PeakMidnightActionStyle())
+        Button("Remover espaços extras") {
+            draft = draft.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        }.buttonStyle(PeakMidnightActionStyle())
+    }
+
+    private func icon(for kind: ClipboardItemKind) -> String {
+        switch kind {
+        case .text: return "text.alignleft"
+        case .image: return "photo"
+        case .file: return "doc"
+        case .folder: return "folder"
+        }
+    }
+
+    // Explicit transformation only, never modifies the clipboard until Copy.
+    // Preserve unknown query items, fragments, and likely signed URLs.
+    nonisolated private static func cleanedTrackingURL(_ input: String) -> String? {
+        let original = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard var components = URLComponents(string: original),
+              let scheme = components.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              let host = components.host, !host.isEmpty,
+              components.user == nil, components.password == nil else { return nil }
+        let items = components.percentEncodedQueryItems ?? []
+        let protected = ["signature", "sig", "token", "expires", "policy", "key-pair-id"]
+        guard !items.contains(where: {
+            let key = ($0.name.removingPercentEncoding ?? $0.name).lowercased()
+            return protected.contains(key) || key.hasPrefix("x-amz-") || key.hasPrefix("x-goog-")
+        }) else { return nil }
+        let known = ["fbclid", "gclid", "dclid", "msclkid", "igshid", "mc_cid", "mc_eid"]
+        let kept = items.filter {
+            let key = ($0.name.removingPercentEncoding ?? $0.name).lowercased()
+            return !key.hasPrefix("utm_") && !known.contains(key)
+        }
+        guard kept.count != items.count else { return original }
+        components.percentEncodedQueryItems = kept.isEmpty ? nil : kept
+        return components.string
+    }
+
+    private func chooseImage() {
+        let picker = NSOpenPanel()
+        picker.canChooseDirectories = false
+        picker.allowsMultipleSelection = false
+        picker.allowedContentTypes = [.image]
+        guard picker.runModal() == .OK, let url = picker.url else { return }
+        let generation = UUID()
+        ocrGeneration = generation
+        ocrRunning = true
+        status = "Reconhecendo texto no Mac…"
+        Task {
+            do {
+                let recognized = try await Task.detached(priority: .userInitiated) {
+                    try Self.recognize(url)
+                }.value
+                guard ocrGeneration == generation else { return }
+                draft = recognized
+                status = recognized.isEmpty ? "Nenhum texto reconhecido." : "Texto reconhecido. Revise antes de copiar."
+            } catch {
+                guard ocrGeneration == generation else { return }
+                status = error.localizedDescription
+            }
+            ocrRunning = false
+        }
+    }
+
+    nonisolated private static func recognize(_ url: URL) throws -> String {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+        guard values.isRegularFile == true, let bytes = values.fileSize, bytes > 0, bytes <= 30 * 1024 * 1024,
+              let image = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(image, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? NSNumber,
+              let height = properties[kCGImagePropertyPixelHeight] as? NSNumber,
+              width.doubleValue > 0, height.doubleValue > 0,
+              width.doubleValue * height.doubleValue <= 30_000_000 else {
+            throw NSError(domain: "OrbitPeakOCR", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: "Imagem inválida ou acima do limite de 30 MB / 30 megapixels."
+            ])
+        }
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.recognitionLanguages = ["pt-BR", "en-US"]
+        request.usesLanguageCorrection = true
+        let handler = VNImageRequestHandler(url: url, options: [:])
+        try handler.perform([request])
+        return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+    }
+}
+
+// File shelf management uses the original file references and temporary-copy
+// policy. Opening, sharing or adding a file always requires a user action.
+private struct PeakShelfWorkbench: View {
+    @ObservedObject private var shelf = FileShelfManager.shared
+    @State private var query = ""
+    @State private var limit = 30
+    @State private var status = ""
+
+    private var matchingFiles: [ShelfItem] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return shelf.files.filter { q.isEmpty || $0.fileName.localizedCaseInsensitiveContains(q) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                PeakMidnightModuleIcon(symbol: "tray.full", size: 34)
+                Text("Prateleira de arquivos").font(.headline)
+                Spacer(minLength: 0)
+                Button {
+                    let panel = NSOpenPanel()
+                    panel.canChooseFiles = true
+                    panel.canChooseDirectories = true
+                    panel.allowsMultipleSelection = true
+                    if panel.runModal() == .OK {
+                        shelf.addFiles(from: panel.urls)
+                    }
+                } label: {
+                    Label("Adicionar", systemImage: "plus")
+                }
+                .buttonStyle(PeakMidnightActionStyle(prominent: true))
+            }
+            ClearableSearchField(placeholder: "Buscar arquivos", text: $query)
+                .padding(10).background(PeakMidnightSurface(radius: 12))
+                .onChange(of: query) { _, _ in limit = 30 }
+            if matchingFiles.isEmpty {
+                Text("Nenhum arquivo correspondente. Adicione arquivos ou use a prateleira do notch.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            ForEach(Array(matchingFiles.prefix(limit))) { item in
+                HStack(spacing: 9) {
+                    PeakMidnightModuleIcon(symbol: "doc", size: 27)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(item.fileName).font(.subheadline.weight(.medium)).lineLimit(2)
+                        Text(item.dateAdded.formatted(date: .abbreviated, time: .shortened))
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    Button {
+                        guard let url = shelf.shelfURL(for: item.id),
+                              FileManager.default.fileExists(atPath: url.path) else {
+                            status = "O arquivo não está mais disponível."
+                            return
+                        }
+                        NSWorkspace.shared.activateFileViewerSelecting([url])
+                    } label: { Image(systemName: "folder") }
+                        .buttonStyle(PeakMidnightActionStyle())
+                        .accessibilityLabel("Mostrar no Finder")
+                    ShareLink(item: item.storedAt) {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                    .buttonStyle(PeakMidnightActionStyle())
+                    .accessibilityLabel("Compartilhar arquivo")
+                }
+                .padding(8).background(PeakMidnightSurface(radius: 12))
+            }
+            if matchingFiles.count > limit {
+                Button("Mostrar mais") { limit += 30 }.buttonStyle(PeakMidnightActionStyle())
+            }
+            if !status.isEmpty { Text(status).font(.caption).foregroundStyle(.secondary) }
+        }
+        .padding(17).background(PeakMidnightSurface(radius: 19))
     }
 }

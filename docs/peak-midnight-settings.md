@@ -6,3 +6,6 @@ Base 4db9c18b1ba6d4519c53c35d974e95e881559643; Click reference 8795da6cfd42c57e3
 
 ## Maturity pass
 Settings-only custom native Button sidebar with canonical Click matched-geometry selection and stable detail transition container; search supports multiple words and diacritics. Existing categories retained; Return opens first match and external navigation resets an incompatible search. Added canonical capsule action style, expanded quick links, adaptive battery chart layout and modular Hub, agenda and notes panels. No changes to actual notch surfaces, brand assets, services, settings keys or CI. New functionality uses existing local stores and explicit user actions. Independent UI validation still required.
+
+## Tools pass
+Clipboard workbench and File Shelf workbench use the same 19 pt Midnight panels, 34 pt module icons, canonical action styles and local services. Audio and Snap Zones gain the page heading and module hero. Existing bindings untouched; no external notch geometry edits. New PT-BR strings are intentionally direct in these tools; further locale catalog integration pending.

@@ -7,6 +7,7 @@
 import SwiftUI
 
 struct AudioSettingsView: View {
+    @Environment(\.peakMidnightSettings) private var midnight
     @EditingSettings var settings: SettingsEditingSession
     @ObservedObject private var audioManager = MultiAudioManager.shared
     @ObservedObject private var permissionsManager = PermissionsManager.shared
@@ -19,9 +20,8 @@ struct AudioSettingsView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
-                Text("Audio")
-                    .font(.largeTitle.bold())
-                    .padding(.bottom, 4)
+                PeakMidnightPageHeading(section: .audio, title: "Audio")
+                if midnight { PeakMidnightModuleHero(section: .audio) }
 
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Notch")
