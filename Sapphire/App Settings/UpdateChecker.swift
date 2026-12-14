@@ -272,7 +272,7 @@ private enum UpdateMetadataError: LocalizedError {
         case .emptyCache: return String(localized: "No cached update information is available.")
         case .invalidMetadata: return String(localized: "The update information could not be verified.")
         case .noEligibleRelease: return String(localized: "No release is available for the selected channel.")
-        case .noEligibleAsset: return String(localized: "This release does not include a trusted Orbit Peak DMG for this Mac.")
+        case .noEligibleAsset: return String(localized: "This release does not include a trusted Orbit Peak update ZIP for this Mac.")
         }
     }
 }
@@ -407,18 +407,8 @@ class UpdateChecker: NSObject, ObservableObject, @preconcurrency URLSessionDownl
             clearPersistedAvailableUpdate()
             return
         }
-        let offerStableDowngrade = ReleaseChannelPolicy.shouldOfferStableDowngrade(
-            for: SettingsModel.shared.settings
-        )
-        let stillRelevant = SapphireVersionOrdering.isNewer(persisted.version, than: currentAppVersion)
-            || (offerStableDowngrade
-                && SapphireVersionOrdering.compare(persisted.version, currentAppVersion) != .orderedSame)
-        guard stillRelevant,
-              Self.isSafeReleaseAssetName(persisted.asset.name),
-              persisted.asset.name.lowercased().hasSuffix(".dmg"),
-              persisted.asset.name.lowercased().contains("orbit-peak"),
-              persisted.asset.size.map({ $0 > 0 && $0 <= Self.maximumDownloadBytes }) == true,
-              Self.isPeakReleaseURL(persisted.asset.browserDownloadUrl) else {
+        guard Self.isTrustedPeakUpdate(persisted.asset, version: persisted.version),
+              SapphireVersionOrdering.isNewer(persisted.version, than: currentAppVersion) else {
             clearPersistedAvailableUpdate()
             return
         }
@@ -466,11 +456,7 @@ class UpdateChecker: NSObject, ObservableObject, @preconcurrency URLSessionDownl
             }
 
             let latestVersion = release.marketingVersion
-            let offerStableDowngrade = channel == .stable
-                && ReleaseChannelPolicy.shouldOfferStableDowngrade(for: SettingsModel.shared.settings)
             let shouldOffer = SapphireVersionOrdering.isNewer(latestVersion, than: currentAppVersion)
-                || (offerStableDowngrade
-                    && SapphireVersionOrdering.compare(latestVersion, currentAppVersion) != .orderedSame)
 
             applyReleaseNotes(from: releases, offeredVersion: shouldOffer ? latestVersion : nil)
             if shouldOffer {
@@ -478,6 +464,11 @@ class UpdateChecker: NSObject, ObservableObject, @preconcurrency URLSessionDownl
                     throw UpdateMetadataError.noEligibleAsset
                 }
                 applyStatus(.available(version: latestVersion, asset: asset))
+                if !fetched.usedCache,
+                   SettingsModel.shared.current.automaticUpdateChecksEnabled,
+                   SettingsModel.shared.current.automaticallyDownloadSapphireUpdates {
+                    downloadUpdate(asset: asset, version: latestVersion)
+                }
 
             } else {
                 applyStatus(.upToDate)
@@ -627,19 +618,22 @@ class UpdateChecker: NSObject, ObservableObject, @preconcurrency URLSessionDownl
     }
 
     nonisolated static func preferredUpdateAsset(in release: GitHubRelease) -> GitHubReleaseAsset? {
-        let architecture = machineArchitecture
-        let candidates = release.assets.filter { asset in
-            let lower = asset.name.lowercased()
-            return isSafeReleaseAssetName(asset.name)
-                && lower.hasSuffix(".dmg")
-                && lower.contains("orbit-peak")
-                && isPeakReleaseURL(asset.browserDownloadUrl)
-                && asset.size.map({ $0 > 0 && $0 <= maximumDownloadBytes }) == true
-                && isAssetNameCompatible(asset.name, with: architecture)
-        }
-        return candidates.sorted { lhs, rhs in
-            assetScore(lhs, architecture: architecture) > assetScore(rhs, architecture: architecture)
-        }.first
+        guard !release.draft, release.tagName == "v\(release.marketingVersion)" else { return nil }
+        return release.assets.first { isTrustedPeakUpdate($0, version: release.marketingVersion) }
+    }
+
+    // Public, ad-hoc signed Peak uses GitHub HTTPS release metadata as its trust
+    // root. Require a SHA-256 digest, exact repository/tag/asset, native arch and size.
+    // This is not Developer ID publisher authentication or notarization.
+    nonisolated private static func isTrustedPeakUpdate(_ asset: GitHubReleaseAsset, version: String) -> Bool {
+        guard version.range(of: #"^3\.6\.[0-9]+$"#, options: .regularExpression) != nil,
+              machineArchitecture == "arm64",
+              asset.name == "Orbit-Peak-arm64.zip",
+              asset.browserDownloadUrl.absoluteString == "https://github.com/Gabriel2069/Orbit-Peak/releases/download/v\(version)/Orbit-Peak-arm64.zip",
+              asset.size.map({ $0 > 0 && $0 <= maximumDownloadBytes }) == true,
+              let digest = asset.digest,
+              digest.range(of: #"^sha256:[0-9a-fA-F]{64}$"#, options: .regularExpression) != nil else { return false }
+        return true
     }
 
     nonisolated private static var machineArchitecture: String {
@@ -728,7 +722,7 @@ class UpdateChecker: NSObject, ObservableObject, @preconcurrency URLSessionDownl
         guard url.scheme?.lowercased() == "https", let host = url.host?.lowercased() else { return false }
         return host == "github.com"
             || host == "objects.githubusercontent.com"
-            || host.hasSuffix(".githubusercontent.com")
+            || host == "release-assets.githubusercontent.com"
     }
 
     nonisolated private static func isSafeReleaseAssetName(_ name: String) -> Bool {
@@ -858,11 +852,7 @@ class UpdateChecker: NSObject, ObservableObject, @preconcurrency URLSessionDownl
 
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
-            if SettingsModel.shared.current.automaticallyDownloadSapphireUpdates,
-               case .available(_, let asset) = self.status {
-                self.downloadUpdate(asset: asset)
-                return
-            }
+            // Refresh metadata before any unattended download; do not use an old persisted offer.
             let overdue = self.nextScheduledCheckAt.map { $0 <= Date() } ?? true
             self.checkInBackgroundIfNeeded(force: overdue)
         }
@@ -949,17 +939,34 @@ class UpdateChecker: NSObject, ObservableObject, @preconcurrency URLSessionDownl
     }
 
     private func downloadUpdate(asset: GitHubReleaseAsset, version: String) {
-        guard Self.isPeakReleaseURL(asset.browserDownloadUrl),
-              Self.isSafeReleaseAssetName(asset.name),
-              asset.name.lowercased().hasSuffix(".dmg"),
-              asset.name.lowercased().contains("orbit-peak"),
-              asset.size.map({ $0 > 0 && $0 <= Self.maximumDownloadBytes }) == true else {
-            applyStatus(.error("Invalid Orbit Peak release."))
+        guard case .available = status else { return }
+        guard Self.isTrustedPeakUpdate(asset, version: version),
+              SapphireVersionOrdering.isNewer(version, than: currentAppVersion) else {
+            applyStatus(.error("Atualização do Orbit Peak inválida. Busque novamente."))
             return
         }
-        // The public preview is ad-hoc signed. Keep updates manual rather than
-        // weakening the original publisher validation or invoking its root helper.
-        NSWorkspace.shared.open(asset.browserDownloadUrl)
+        guard isInstallPathUserWritable() else {
+            applyStatus(.error("Mova o Orbit Peak para ~/Applications se a pasta atual não permitir atualização."))
+            return
+        }
+        downloadGeneration &+= 1
+        downloadSession?.invalidateAndCancel()
+        downloadPolicyFailure = nil
+        if let old = downloadedAssetPath { try? FileManager.default.removeItem(at: old.deletingLastPathComponent()) }
+        downloadedAssetPath = nil
+        pendingDownloadVersion = version
+        pendingDownloadAsset = asset
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 60
+        configuration.timeoutIntervalForResource = 1800
+        let session = URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
+        downloadSession = session
+        var request = URLRequest(url: asset.browserDownloadUrl)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let task = session.downloadTask(with: request)
+        downloadTask = task
+        applyStatus(.downloading(progress: 0))
+        task.resume()
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
@@ -978,7 +985,7 @@ class UpdateChecker: NSObject, ObservableObject, @preconcurrency URLSessionDownl
             let generation = downloadGeneration
             let tempDir = fileManager.temporaryDirectory
                 .appendingPathComponent("SapphireUpdate-\(UUID().uuidString)", isDirectory: true)
-            try fileManager.createDirectory(at: tempDir, withIntermediateDirectories: true)
+            try fileManager.createDirectory(at: tempDir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
             let destinationURL = tempDir.appendingPathComponent(asset.name)
             try fileManager.moveItem(at: location, to: destinationURL)
             let maximumDownloadBytes = Self.maximumDownloadBytes
@@ -1036,7 +1043,9 @@ class UpdateChecker: NSObject, ObservableObject, @preconcurrency URLSessionDownl
     }
 
     private nonisolated static func verifyDigest(of url: URL, expected: String?) throws {
-        guard let expected, !expected.isEmpty else { return }
+        guard let expected, !expected.isEmpty else {
+            throw NSError(domain: "UpdateError", code: 12, userInfo: [NSLocalizedDescriptionKey: "A atualização não contém SHA-256."])
+        }
         let pieces = expected.lowercased().split(separator: ":", maxSplits: 1).map(String.init)
         guard pieces.count == 2, pieces[0] == "sha256", pieces[1].count == 64 else {
             throw NSError(domain: "UpdateError", code: 12, userInfo: [NSLocalizedDescriptionKey: String(localized: "The release contains an unsupported checksum.")])
@@ -1054,10 +1063,13 @@ class UpdateChecker: NSObject, ObservableObject, @preconcurrency URLSessionDownl
     }
 
     private func isInstallPathUserWritable() -> Bool {
-        let appURL = URL(fileURLWithPath: Bundle.main.bundlePath)
+        let appURL = Bundle.main.bundleURL.standardizedFileURL
         let parentPath = appURL.deletingLastPathComponent().path
-        // The .pkg leaves a root-owned bundle in admin-writable /Applications; only the helper can replace it.
-        return FileManager.default.isWritableFile(atPath: parentPath)
+        return Bundle.main.bundleIdentifier == "io.github.gabriel2069.orbitpeak"
+            && appURL.pathExtension == "app"
+            && !appURL.path.contains("/AppTranslocation/")
+            && appURL.resolvingSymlinksInPath().path == appURL.path
+            && FileManager.default.isWritableFile(atPath: parentPath)
             && FileManager.default.isWritableFile(atPath: appURL.path)
     }
 
@@ -1202,119 +1214,101 @@ class UpdateChecker: NSObject, ObservableObject, @preconcurrency URLSessionDownl
     }
 
     private func installAndRelaunch(strategy: UpdateInstallStrategy) {
-        guard let downloadedZipPath = downloadedAssetPath else {
-            applyStatus(.error(String(localized: "Downloaded file path not found."))); return
+        guard case .downloaded = status,
+              let archive = downloadedAssetPath,
+              let asset = pendingDownloadAsset,
+              let version = pendingDownloadVersion,
+              Self.isTrustedPeakUpdate(asset, version: version),
+              SapphireVersionOrdering.isNewer(version, than: currentAppVersion),
+              isInstallPathUserWritable() else {
+            applyStatus(.error("Atualização inválida ou pasta sem permissão. Mova o app para ~/Applications e tente novamente."))
+            return
         }
-        guard let expectedVersion = pendingDownloadVersion, !expectedVersion.isEmpty else {
-            applyStatus(.error(String(localized: "The verified release version is missing. Download the update again."))); return
-        }
-
+        let installed = Bundle.main.bundleURL.standardizedFileURL
         applyStatus(.installing)
-
         Task.detached(priority: .userInitiated) {
+            let fm = FileManager.default
+            var stage: URL?
             do {
-                let fileManager = FileManager.default
-                try Self.validateArchiveEntries(downloadedZipPath)
-                let tempUnzipDirectory = fileManager.temporaryDirectory
-                    .appendingPathComponent("SapphireExtract-\(UUID().uuidString)", isDirectory: true)
-                try fileManager.createDirectory(at: tempUnzipDirectory, withIntermediateDirectories: true, attributes: nil)
-                defer { try? fileManager.removeItem(at: tempUnzipDirectory) }
-
-                let unzipProcess = Process()
-                unzipProcess.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-                unzipProcess.arguments = ["-x", "-k", downloadedZipPath.path, tempUnzipDirectory.path]
-                unzipProcess.standardOutput = FileHandle.nullDevice
-                unzipProcess.standardError = FileHandle.nullDevice
-                try unzipProcess.run()
-                unzipProcess.waitUntilExit()
-
-                if unzipProcess.terminationStatus != 0 {
-                    throw NSError(domain: "UpdateError", code: 2, userInfo: [NSLocalizedDescriptionKey: String(localized: "Failed to unzip the update file.")])
+                try Self.verifyDigest(of: archive, expected: asset.digest)
+                try Self.validateArchiveEntries(archive)
+                let directory = installed.deletingLastPathComponent()
+                    .appendingPathComponent(".OrbitPeak-update-\(UUID().uuidString)", isDirectory: true)
+                try fm.createDirectory(at: directory, withIntermediateDirectories: false,
+                                       attributes: [.posixPermissions: 0o700])
+                stage = directory
+                let extract = directory.appendingPathComponent("candidate", isDirectory: true)
+                try fm.createDirectory(at: extract, withIntermediateDirectories: false,
+                                       attributes: [.posixPermissions: 0o700])
+                _ = try Self.boundedProcessOutput(executablePath: "/usr/bin/ditto",
+                                                  arguments: ["-x", "-k", archive.path, extract.path],
+                                                  maximumBytes: 65536)
+                let candidate = extract.appendingPathComponent("Orbit Peak.app", isDirectory: true)
+                let values = try candidate.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+                guard values.isDirectory == true, values.isSymbolicLink != true,
+                      candidate.resolvingSymlinksInPath().path == candidate.path,
+                      let bundle = Bundle(url: candidate),
+                      bundle.bundleIdentifier == "io.github.gabriel2069.orbitpeak",
+                      bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String == version else {
+                    throw NSError(domain: "UpdateError", code: 31, userInfo: [NSLocalizedDescriptionKey: "O aplicativo baixado não corresponde à versão esperada."])
                 }
-
-                let currentAppURL = Bundle.main.bundleURL
-                let currentAppValues = try currentAppURL.resourceValues(forKeys: [.isSymbolicLinkKey])
-                guard currentAppValues.isSymbolicLink != true else {
-                    throw NSError(
-                        domain: "UpdateError",
-                        code: 23,
-                        userInfo: [NSLocalizedDescriptionKey: String(localized: "Sapphire is running through an application symlink. Move the real app into Applications before updating.")]
-                    )
-                }
-                guard let currentBundleIdentifier = Bundle.main.bundleIdentifier,
-                      let newAppURL = Self.findUpdateBundle(
-                        in: tempUnzipDirectory,
-                        bundleIdentifier: currentBundleIdentifier
-                      ) else {
-                    throw NSError(domain: "UpdateError", code: 3, userInfo: [NSLocalizedDescriptionKey: String(localized: "The archive did not contain the expected Sapphire app.")])
-                }
-                try Self.validateRuntimeArchitecture(newAppURL)
-                try Self.validateUpdatePublisher(candidate: newAppURL, replacing: currentAppURL)
-                let candidateVersion = Bundle(url: newAppURL)?
-                    .object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-                guard SapphireVersionOrdering.compare(candidateVersion, expectedVersion) == .orderedSame else {
-                    throw NSError(
-                        domain: "UpdateError",
-                        code: 14,
-                        userInfo: [NSLocalizedDescriptionKey: String(localized: "The signed app version (\(candidateVersion)) does not match the offered release (\(expectedVersion)).")]
-                    )
-                }
-                let currentAppPath = Bundle.main.bundlePath
-                let userWritable = await MainActor.run { self.isInstallPathUserWritable() }
-                var stagedAppURL: URL?
-                defer {
-                    if let stagedAppURL {
-                        try? fileManager.removeItem(at: stagedAppURL)
-                    }
-                }
-
-                if userWritable {
-                    let stagedURL = try Self.stageForCurrentUserInstallation(
-                        candidate: newAppURL,
-                        replacing: currentAppURL,
-                        expectedVersion: candidateVersion
-                    )
-                    stagedAppURL = stagedURL
-                    try Self.atomicallyReplaceAppBundle(
-                        installedURL: currentAppURL,
-                        stagedURL: stagedURL
-                    )
-                    stagedAppURL = nil
-                } else {
-                    switch strategy {
-                    case .withoutPassword:
-                        throw NSError(
-                            domain: "UpdateError",
-                            code: 9,
-                            userInfo: [NSLocalizedDescriptionKey: String(localized: "Sapphire isn't in a user-writable location. Install or repair the privileged helper, then use the standard install method.")]
-                        )
-                    case .standard:
-                        let outcome = await Self.installViaPrivilegedHelper(
-                            newAppPath: newAppURL.path,
-                            currentAppPath: currentAppPath,
-                            expectedVersion: candidateVersion
-                        )
-                        if case .failure(let message) = outcome {
-                            throw NSError(
-                                domain: "UpdateError",
-                                code: 20,
-                                userInfo: [NSLocalizedDescriptionKey: message]
-                            )
-                        }
-                    }
-                }
-
-                try Self.scheduleRelaunch(of: currentAppPath)
+                try Self.validateRuntimeArchitecture(candidate)
+                // The public AppSecurityValidator is a stub; verify the actual signature
+                // rather than trusting its identifier-only result. Do not invoke root helper.
+                _ = try Self.boundedProcessOutput(executablePath: "/usr/bin/codesign",
+                    arguments: ["--verify", "--deep", "--strict", candidate.path], maximumBytes: 65536)
+                try Self.schedulePeakReplacement(installed: installed, candidate: candidate,
+                                                 directory: directory, archiveDirectory: archive.deletingLastPathComponent())
+                stage = nil // replacement process owns the directory
                 await MainActor.run {
+                    SettingsModel.shared.commitNow()
                     NSApp.terminate(nil)
                 }
-
             } catch {
-                await MainActor.run {
-                    self.applyStatus(.error(error.localizedDescription))
-                }
+                if let stage { try? fm.removeItem(at: stage) }
+                await MainActor.run { self.applyStatus(.error(error.localizedDescription)) }
             }
         }
+    }
+
+    // Only replace after the current process exits. A private, same-volume
+    // backup is retained on failure. No sudo, helper registration or quarantine removal.
+    nonisolated private static func schedulePeakReplacement(installed: URL, candidate: URL,
+                                                            directory: URL, archiveDirectory: URL) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        let script = #"""
+        set -eu
+        pid="$1"; target="$2"; candidate="$3"; stage="$4"; archive="$5"
+        previous="$stage/previous.app"
+        n=0
+        while kill -0 "$pid" 2>/dev/null; do
+            n=$((n+1))
+            [ "$n" -lt 300 ] || exit 1
+            sleep 0.2
+        done
+        [ -d "$target" ] && [ ! -L "$target" ] && [ -d "$candidate" ] && [ ! -L "$candidate" ] || exit 1
+        /usr/bin/codesign --verify --deep --strict "$candidate" || exit 1
+        /bin/mv "$target" "$previous" || exit 1
+        if ! /bin/mv "$candidate" "$target"; then
+            /bin/mv "$previous" "$target"
+            /usr/bin/open -n "$target" || true
+            exit 1
+        fi
+        if ! /usr/bin/open -n "$target"; then
+            /bin/mv "$target" "$stage/failed.app"
+            /bin/mv "$previous" "$target"
+            /usr/bin/open -n "$target" || true
+            exit 1
+        fi
+        /bin/rm -rf "$stage" "$archive"
+        """#
+        process.arguments = ["-c", script, "orbit-peak-update",
+                             String(ProcessInfo.processInfo.processIdentifier),
+                             installed.path, candidate.path, directory.path, archiveDirectory.path]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
     }
 
     nonisolated static func validateArchiveEntries(_ archiveURL: URL) throws {

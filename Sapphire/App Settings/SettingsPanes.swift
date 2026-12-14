@@ -11292,6 +11292,13 @@ struct AboutSettingsView: View {
                 )
                 Divider().padding(.leading)
                 ToggleRow(
+                    title: "Download updates automatically",
+                    description: "Download verified Orbit Peak updates in the background. Installation and restart require your confirmation.",
+                    isOn: $settingsModel.settings.automaticallyDownloadSapphireUpdates
+                )
+                .disabled(!settingsModel.settings.automaticUpdateChecksEnabled)
+                Divider().padding(.leading)
+                ToggleRow(
                     title: "Update notifications",
                     description: "Notify you when a verified Sapphire release is ready.",
                     isOn: $settingsModel.settings.updateAvailableNotificationsEnabled
@@ -11453,7 +11460,7 @@ struct ModernUpdateStatusView: View {
                 VStack(spacing: 8) {
                     HStack(spacing: 8) {
                         Image(systemName: "xmark.octagon.fill").foregroundColor(.red)
-                        Text(message).foregroundStyle(.secondary).lineLimit(1)
+                        Text(message).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     checkForUpdatesButton
                 }

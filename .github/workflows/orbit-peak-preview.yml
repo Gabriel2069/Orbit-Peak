@@ -74,11 +74,18 @@ jobs:
           # No paid developer identity or notarization. Do not grant upstream entitlements.
           codesign --force --deep --sign - --timestamp=none "$APP"
           codesign --verify --deep --strict --verbose=2 "$APP"
+          # Build the in-app update archive from the exact signed app in the DMG.
+          /usr/bin/ditto -c -k --keepParent "$APP" dist/Orbit-Peak-arm64.zip
+          VERIFY="$RUNNER_TEMP/PeakZipVerify"
+          mkdir -p "$VERIFY"
+          /usr/bin/ditto -x -k dist/Orbit-Peak-arm64.zip "$VERIFY"
+          codesign --verify --deep --strict "$VERIFY/Orbit Peak.app"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$VERIFY/Orbit Peak.app/Contents/Info.plist" | grep -Fx "$VERSION"
           ln -s /Applications "$STAGE/Applications"
           printf '%s\n' 'Orbit Peak public preview. Quit Sapphire before opening Peak. This is an ad-hoc signed, non-notarized build. Import your backup in Settings. Privileged battery controls and private extensions are not included. No automated runtime validation has been completed.' > "$STAGE/READ-ME.txt"
           hdiutil create -ov -volname 'Orbit Peak' -srcfolder "$STAGE" -format UDZO dist/Orbit-Peak-arm64.dmg
           hdiutil verify dist/Orbit-Peak-arm64.dmg
-          (cd dist && shasum -a 256 Orbit-Peak-arm64.dmg > SHA256SUMS.txt)
+          (cd dist && shasum -a 256 Orbit-Peak-arm64.dmg Orbit-Peak-arm64.zip > SHA256SUMS.txt)
       - name: Upload verified DMG
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -117,6 +124,6 @@ jobs:
             echo 'Release already exists; refusing to replace published assets.'
             exit 1
           fi
-          gh release create "$tag" dist/Orbit-Peak-arm64.dmg dist/SHA256SUMS.txt \
+          gh release create "$tag" dist/Orbit-Peak-arm64.dmg dist/Orbit-Peak-arm64.zip dist/SHA256SUMS.txt \
             --target "$GITHUB_SHA" --prerelease --title "Orbit Peak 3.6.$GITHUB_RUN_NUMBER (public preview)" \
-            --notes 'Public-source Apple Silicon preview. Ad-hoc signed, not notarized. Quit Sapphire before running Peak. No privileged helper or private extensions. Runtime and settings import still require local validation. Updates currently use manual release downloads.'
+            --notes 'Public-source Apple Silicon preview. Ad-hoc signed, not notarized. Quit Sapphire before running Peak. No privileged helper or private extensions. Runtime and settings import still require local validation. Includes an in-app verified ZIP updater for future releases; install this bootstrap DMG once. User-writable app location required; no privileged install or Developer ID notarization.'
