@@ -109,32 +109,22 @@ struct SettingsDetailView: View {
 struct LockedSettingsSectionView: View {
     let section: SettingsSection
 
-    private var requiredTierName: String {
-        guard let tier = section.minimumRequiredTier else { return "Premium" }
-        return SubscriptionFeatureCatalog.tierDisplayName(tier)
-    }
-
     var body: some View {
         VStack(spacing: 16) {
             Image(systemName: "lock.fill")
                 .font(.system(size: 34, weight: .semibold))
                 .foregroundStyle(.secondary)
 
-            Text("\(section.label) requires Sapphire \(requiredTierName)")
+            Text("\(section.label) is not available yet")
                 .font(.title2.bold())
                 .multilineTextAlignment(.center)
 
-            Text("Upgrade from Account to unlock this section.")
+            Text("This feature requires an implementation that is not included in the current Orbit Peak build. There is no paid subscription.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 380)
 
-            Button("Open Account Settings") {
-                NotificationCenter.default.post(name: .sapphireOpenAccountPane, object: nil)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(.purple)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

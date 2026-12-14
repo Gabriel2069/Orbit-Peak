@@ -51,8 +51,7 @@ extension View {
 }
 
 func premiumDefaultMessage(for feature: AppFeature) -> String {
-    let tier = SubscriptionFeatureCatalog.minimumTier(for: feature)
-    return String(localized: "This feature requires Sapphire \(SubscriptionFeatureCatalog.tierDisplayName(tier)).")
+    String(localized: "This feature is not available in the current Orbit Peak build.")
 }
 
 extension SettingsModel {
@@ -106,7 +105,7 @@ struct PremiumTierBadge: View {
     let tier: SubscriptionTier
 
     var body: some View {
-        Text("Requires \(SubscriptionFeatureCatalog.tierDisplayName(tier))")
+        Text("Not available")
             .font(.system(size: 10, weight: .semibold))
             .padding(.horizontal, 8)
             .padding(.vertical, 3)

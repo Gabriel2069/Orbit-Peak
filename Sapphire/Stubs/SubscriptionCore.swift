@@ -108,7 +108,7 @@ public final class FeatureGate {
             NotificationCenter.default.post(
                 name: .subscriptionPaywallRequested,
                 object: nil,
-                userInfo: ["message": message, "feature": feature.rawValue]
+                userInfo: ["message": String(localized: "This feature is not available in the current Orbit Peak build."), "feature": feature.rawValue]
             )
         }
         if Thread.isMainThread { post() } else { DispatchQueue.main.async(execute: post) }
