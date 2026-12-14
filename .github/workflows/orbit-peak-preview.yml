@@ -22,9 +22,8 @@ concurrency:
 
 jobs:
   compile:
-    # Standard public Intel host, as used successfully by Orbit Click.
-    # Cross-compile the distributable for Apple Silicon with pinned Xcode.
-    runs-on: macos-15-intel
+    # This exact native host/toolchain reached the Swift compiler in run 49305248368.
+    runs-on: macos-26
     timeout-minutes: 60
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.1.1.app/Contents/Developer
@@ -36,7 +35,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(uname -m)" = x86_64
+          test "$(uname -m)" = arm64
           test -x "$DEVELOPER_DIR/usr/bin/xcodebuild"
           xcodebuild -version
           df -h "$RUNNER_TEMP"
@@ -54,8 +53,8 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/PeakBuild" \
             -clonedSourcePackagesDirPath "$RUNNER_TEMP/PeakPackages" \
             -onlyUsePackageVersionsFromResolvedFile \
-            -destination 'generic/platform=macOS' \
-            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build 2>&1 | tee "$RUNNER_TEMP/peak-build.log"
+            -destination 'platform=macOS,arch=arm64' \
+            CODE_SIGNING_ALLOWED=NO build 2>&1 | tee "$RUNNER_TEMP/peak-build.log"
       - name: Package and verify independent user-mode DMG
         shell: bash
         run: |
