@@ -2145,14 +2145,14 @@ class LiveActivityManager {
                 let view = AnyView(
                     MultipleCalendarNotificationView(
                         events: eventsIn24Hours,
-                        timeUntil: "tomorrow"
+                        timeUntil: String(localized: "in the next 24 hours")
                     )
                 )
                 return (.calendar, .full(view: view, id: id), 60.0)
             }
         }
 
-        if let nextEvent = calendarService.upcomingEvents.first(where: { $0.startDate > Date() }), let eventId = nextEvent.eventIdentifier, !eventId.isEmpty {
+        if let nextEvent = calendarService.upcomingEvents.first(where: { $0.startDate > now }), let eventId = nextEvent.eventIdentifier, !eventId.isEmpty {
             let timeUntilEvent = nextEvent.startDate.timeIntervalSinceNow
             if timeUntilEvent > 0 && timeUntilEvent <= 10 * 60 {
                 return (
@@ -2170,7 +2170,9 @@ class LiveActivityManager {
         guard settingsModel.current.remindersLiveActivityEnabled else {
             return nil
         }
-        for reminder in calendarService.upcomingReminders {
+        let validReminderIDs = Set(calendarService.upcomingReminders.filter { !$0.isCompleted && ($0.dueDateComponents?.date ?? .distantPast) > Date() }.map(\.calendarItemIdentifier))
+        notifiedReminderMilestones = notifiedReminderMilestones.filter { validReminderIDs.contains($0.key) }
+        for reminder in calendarService.upcomingReminders where !reminder.isCompleted {
             let reminderId = reminder.calendarItemIdentifier
             guard !reminderId.isEmpty, let dueDate = reminder.dueDateComponents?.date else {
                 continue
@@ -2198,7 +2200,7 @@ class LiveActivityManager {
                 )
             }
         }
-        if let nextReminder = calendarService.upcomingReminders.first, let dueDate = nextReminder.dueDateComponents?.date {
+        if let nextReminder = calendarService.upcomingReminders.first(where: { !$0.isCompleted && ($0.dueDateComponents?.date ?? .distantPast) > Date() }), let dueDate = nextReminder.dueDateComponents?.date {
             let reminderId = nextReminder.calendarItemIdentifier
             guard !reminderId.isEmpty else { return nil }
             let timeUntilReminder = dueDate.timeIntervalSinceNow
@@ -2479,7 +2481,7 @@ class LiveActivityManager {
     }
 
     private func checkForOTP() -> (ActivityType, LiveActivityContent, TimeInterval?)? {
-        guard settingsModel.current.otpLiveActivityEnabled else { return nil }
+        guard settingsModel.current.otpLiveActivityEnabled, !isScreenLocked else { return nil }
 
         if let event = SmartInboxMonitor.shared.latestOTP {
             if Date().timeIntervalSince(event.date) >= 20 {

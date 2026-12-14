@@ -237,6 +237,7 @@ struct LockScreenWeatherView: View {
 // Compact, read-only lock-screen agenda. Full calendar remains in the notch.
 struct LockScreenCalendarView: View {
     @EnvironmentObject private var calendarService: CalendarService
+    @AppStorage("OrbitPeak.lockScreenPrivateAgenda") private var privateAgenda = false
 
     private var nextEvents: [EKEvent] {
         Array(calendarService.upcomingEvents.filter { $0.endDate > Date() }.prefix(2))
@@ -258,7 +259,7 @@ struct LockScreenCalendarView: View {
             ForEach(Array(nextEvents.enumerated()), id: \.offset) { _, event in
                 HStack(spacing: 7) {
                     Circle().fill(Color(red: 0.65, green: 0.79, blue: 0.96)).frame(width: 5, height: 5)
-                    Text(event.title ?? "").font(.system(size: 12, weight: .medium)).lineLimit(1)
+                    Text(privateAgenda ? String(localized: "Calendar event") : (event.title ?? "")).font(.system(size: 12, weight: .medium)).lineLimit(1)
                     Spacer(minLength: 0)
                     Text(event.startDate, format: .dateTime.hour().minute())
                         .font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary)
@@ -267,7 +268,7 @@ struct LockScreenCalendarView: View {
             if let reminder = calendarService.upcomingReminders.first {
                 HStack(spacing: 6) {
                     Image(systemName: "checklist").foregroundStyle(.secondary)
-                    Text(reminder.title ?? "").lineLimit(1)
+                    Text(privateAgenda ? String(localized: "Reminder") : (reminder.title ?? "")).lineLimit(1)
                     Spacer(minLength: 0)
                 }
                 .font(.system(size: 11))

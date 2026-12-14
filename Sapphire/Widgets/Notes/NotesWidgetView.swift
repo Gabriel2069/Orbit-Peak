@@ -166,6 +166,9 @@ struct NotesPlayerView: View {
             Button("Copy") {
                 NSPasteboard.general.copyString("\(note.title)\n\(note.body)")
             }
+            ShareLink(item: "\(note.title)\n\(note.body)") {
+                Label("Share note", systemImage: "square.and.arrow.up")
+            }
             Divider()
             Button("Delete", role: .destructive) {
                 notesManager.deleteNote(id: note.id)

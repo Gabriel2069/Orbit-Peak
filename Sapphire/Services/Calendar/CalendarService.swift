@@ -84,7 +84,11 @@ class CalendarService: ObservableObject {
             guard let start = event.startDate, let end = event.endDate else { return nil }
             return (start, end)
         }
-        let boundary = CalendarSchedule.nextRefreshBoundary(now: now, events: intervals)
+        let reminderIntervals = upcomingReminders.compactMap { reminder -> (start: Date, end: Date)? in
+            guard let due = reminder.dueDateComponents?.date, due > now else { return nil }
+            return (due, due)
+        }
+        let boundary = CalendarSchedule.nextRefreshBoundary(now: now, events: intervals + reminderIntervals, startOffsets: [-86400, -1800, -600, 0])
         let delay = max(1, boundary.timeIntervalSince(now) + 1)
         boundaryTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
             guard let self else { return }
@@ -117,6 +121,8 @@ class CalendarService: ObservableObject {
                 self.fetchEvents(for: self.currentlyTrackedDate)
                 self.fetchAllUpcomingEvents()
             } else {
+                self.selectedEventsGeneration &+= 1
+                self.upcomingEventsGeneration &+= 1
                 self.eventsForSelectedDate = []
                 self.upcomingEvents = []
             }
@@ -124,6 +130,8 @@ class CalendarService: ObservableObject {
                 self.fetchReminders(for: self.currentlyTrackedDate)
                 self.fetchAllUpcomingReminders()
             } else {
+                self.selectedRemindersGeneration &+= 1
+                self.upcomingRemindersGeneration &+= 1
                 self.remindersForSelectedDate = []
                 self.upcomingReminders = []
             }
@@ -136,11 +144,7 @@ class CalendarService: ObservableObject {
             self.eventStoreRefreshWorkItem?.cancel()
             let workItem = DispatchWorkItem { [weak self] in
                 guard let self else { return }
-                let selectedDate = self.currentlyTrackedDate
-                self.fetchEvents(for: selectedDate)
-                self.fetchAllUpcomingEvents()
-                self.fetchReminders(for: selectedDate)
-                self.fetchAllUpcomingReminders()
+                self.refreshUpcomingAgenda()
             }
             self.eventStoreRefreshWorkItem = workItem
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: workItem)
@@ -169,6 +173,8 @@ class CalendarService: ObservableObject {
             DispatchQueue.main.async { [weak self] in self?.fetchEvents(for: date) }
             return
         }
+
+        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return }
 
         self.currentlyTrackedDate = date
         selectedEventsGeneration &+= 1
@@ -208,6 +214,8 @@ class CalendarService: ObservableObject {
             return
         }
 
+        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return }
+
         upcomingEventsGeneration &+= 1
         let generation = upcomingEventsGeneration
         workQueue.async { [weak self] in
@@ -235,6 +243,8 @@ class CalendarService: ObservableObject {
             DispatchQueue.main.async { [weak self] in self?.fetchReminders(for: date) }
             return
         }
+
+        guard EKEventStore.authorizationStatus(for: .reminder) == .fullAccess else { return }
 
         currentlyTrackedDate = date
         selectedRemindersGeneration &+= 1
@@ -269,6 +279,8 @@ class CalendarService: ObservableObject {
             return
         }
 
+        guard EKEventStore.authorizationStatus(for: .reminder) == .fullAccess else { return }
+
         upcomingRemindersGeneration &+= 1
         let generation = upcomingRemindersGeneration
         let now = Date()
@@ -289,8 +301,64 @@ class CalendarService: ObservableObject {
                 DispatchQueue.main.async {
                     guard self.upcomingRemindersGeneration == generation else { return }
                     self.upcomingReminders = sortedReminders
+                    self.scheduleBoundaryRefresh(for: self.upcomingEvents)
                 }
             }
         }
     }
+
+    enum AgendaError: LocalizedError {
+        case permission, emptyTitle, noCalendar, missingReminder, invalidDates
+        var errorDescription: String? {
+            switch self {
+            case .permission: return String(localized: "Allow access in System Settings first.")
+            case .emptyTitle: return String(localized: "Enter a title.")
+            case .noCalendar: return String(localized: "No writable default calendar or reminder list is available.")
+            case .missingReminder: return String(localized: "The reminder is no longer available.")
+            case .invalidDates: return String(localized: "The end must be after the start.")
+            }
+        }
+    }
+
+    @MainActor
+    func createEvent(title: String, start: Date, end: Date) throws {
+        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { throw AgendaError.permission }
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { throw AgendaError.emptyTitle }
+        guard end > start else { throw AgendaError.invalidDates }
+        guard let calendar = eventStore.defaultCalendarForNewEvents, calendar.allowsContentModifications else { throw AgendaError.noCalendar }
+        let event = EKEvent(eventStore: eventStore)
+        event.title = title
+        event.startDate = start
+        event.endDate = end
+        event.calendar = calendar
+        try eventStore.save(event, span: .thisEvent, commit: true)
+        refreshUpcomingAgenda()
+    }
+
+    @MainActor
+    func createReminder(title: String, due: Date) throws {
+        guard EKEventStore.authorizationStatus(for: .reminder) == .fullAccess else { throw AgendaError.permission }
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { throw AgendaError.emptyTitle }
+        guard let calendar = eventStore.defaultCalendarForNewReminders(), calendar.allowsContentModifications else { throw AgendaError.noCalendar }
+        let reminder = EKReminder(eventStore: eventStore)
+        reminder.title = title
+        reminder.calendar = calendar
+        reminder.dueDateComponents = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: due)
+        try eventStore.save(reminder, commit: true)
+        refreshUpcomingAgenda()
+    }
+
+    @MainActor
+    func completeReminder(id: String) throws {
+        guard EKEventStore.authorizationStatus(for: .reminder) == .fullAccess else { throw AgendaError.permission }
+        guard let reminder = eventStore.calendarItem(withIdentifier: id) as? EKReminder,
+              reminder.calendar.allowsContentModifications else { throw AgendaError.missingReminder }
+        reminder.isCompleted = true
+        reminder.completionDate = Date()
+        try eventStore.save(reminder, commit: true)
+        refreshUpcomingAgenda()
+    }
+
 }

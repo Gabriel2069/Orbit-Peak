@@ -10,6 +10,8 @@ import Combine
 import Charts
 import CoreBluetooth
 import UniformTypeIdentifiers
+import EventKit
+import AppKit
 
 private extension SensorGroup {
     var displayName: String {
@@ -13965,6 +13967,7 @@ struct MusicWidgetVisibilityRow: View {
 
 // Explicit, local launch links. No companion is started in the background.
 private struct PeakOrbitHubView: View {
+    @AppStorage("OrbitPeak.lockScreenPrivateAgenda") private var privateAgenda = false
     private struct Module: Identifiable {
         let name: String
         let icon: String
@@ -14004,6 +14007,12 @@ private struct PeakOrbitHubView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(module.name).font(.headline)
                             Text(module.description).font(.caption).foregroundStyle(.secondary)
+                            if let app, let bundle = Bundle(url: app) {
+                                let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+                                let running = bundle.bundleIdentifier.map { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty } ?? false
+                                Text((running ? String(localized: "Running") : String(localized: "Installed")) + (version.isEmpty ? "" : " · " + version))
+                                    .font(.caption2).foregroundStyle(running ? Color.green : Color.secondary)
+                            }
                         }
                         Spacer(minLength: 8)
                         Button(app == nil ? "Get app" : "Open") {
@@ -14018,6 +14027,10 @@ private struct PeakOrbitHubView: View {
                     .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
                 }
                 Text("Apple services").font(.title2.bold()).padding(.top, 10)
+                PeakAgendaActionsView()
+                Toggle("Hide agenda titles on the lock screen", isOn: $privateAgenda)
+                    .padding(.vertical, 5)
+                PeakSportsBoardView()
                 ForEach(["Calendar", "Reminders", "Notes", "Weather"], id: \.self) { name in
                     Button {
                         let identifiers = ["Calendar": "com.apple.iCal", "Reminders": "com.apple.reminders", "Notes": "com.apple.Notes", "Weather": "com.apple.weather"]
@@ -14035,6 +14048,163 @@ private struct PeakOrbitHubView: View {
                 Text("Apple Sports Live Activities can appear in the Mac menu bar through Apple's iPhone integration. Peak does not have access to its private score feed.")
                     .font(.caption).foregroundStyle(.secondary)
             }.padding(25).frame(maxWidth: 700, alignment: .leading)
+        }
+    }
+}
+
+
+// Mutations occur only after a user presses Save; no automatic calendar writes.
+private struct PeakAgendaActionsView: View {
+    @StateObject private var calendar = CalendarService()
+    @State private var title = ""
+    @State private var isReminder = false
+    @State private var start = Date().addingTimeInterval(3600)
+    @State private var end = Date().addingTimeInterval(7200)
+    @State private var status = ""
+    @State private var failed = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Quick agenda").font(.headline)
+            Picker("Type", selection: $isReminder) {
+                Text("Event").tag(false)
+                Text("Reminder").tag(true)
+            }.pickerStyle(.segmented)
+            TextField("Title", text: $title)
+            DatePicker(isReminder ? "Due" : "Start", selection: $start)
+            if !isReminder {
+                DatePicker("End", selection: $end)
+            }
+            HStack {
+                Button("Allow access") { calendar.requestAccess() }
+                Spacer()
+                Button("Save to Apple") {
+                    do {
+                        if isReminder { try calendar.createReminder(title: title, due: start) }
+                        else { try calendar.createEvent(title: title, start: start, end: end) }
+                        title = ""
+                        status = String(localized: "Saved in the default Apple calendar or reminder list.")
+                        failed = false
+                    } catch {
+                        status = error.localizedDescription
+                        failed = true
+                    }
+                }
+                .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (!isReminder && end <= start))
+            }
+            if !status.isEmpty { Text(status).font(.caption).foregroundStyle(failed ? Color.orange : Color.green) }
+        }
+        .padding(14)
+        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+// Optional free football-data.org adapter. No credentials bundled, no
+// background traffic and no assertion that delayed scores are live.
+private struct PeakSportsBoardView: View {
+    private struct MatchResponse: Decodable {
+        let matches: [Match]
+    }
+    private struct Match: Decodable, Identifiable {
+        struct Team: Decodable { let name: String?; let shortName: String? }
+        struct Score: Decodable {
+            struct FullTime: Decodable { let home: Int?; let away: Int? }
+            let fullTime: FullTime?
+        }
+        let id: Int
+        let utcDate: String
+        let status: String
+        let homeTeam: Team
+        let awayTeam: Team
+        let score: Score?
+        var home: String { homeTeam.shortName ?? homeTeam.name ?? "?" }
+        var away: String { awayTeam.shortName ?? awayTeam.name ?? "?" }
+    }
+
+    @State private var token = ""
+    @State private var matches: [Match] = []
+    @AppStorage("OrbitPeak.sports.favorite") private var favorite = ""
+    @State private var loading = false
+    @State private var errorMessage = ""
+    @State private var updated: Date?
+    private let key = "orbitpeak.football-data.token"
+
+    private var visibleMatches: [Match] {
+        let query = favorite.trimmingCharacters(in: .whitespacesAndNewlines)
+        return matches.filter { query.isEmpty || ($0.home + " " + $0.away).localizedCaseInsensitiveContains(query) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Football").font(.headline)
+            Text("Optional football-data.org free account. Scores may be delayed. No paid service is required.")
+                .font(.caption).foregroundStyle(.secondary)
+            SecureField("Free API token", text: $token)
+            TextField("Favorite team (optional)", text: $favorite)
+            HStack {
+                if let url = URL(string: "https://www.football-data.org/client/register") {
+                    Link("Get a free token", destination: url)
+                }
+                Button("Forget token") {
+                    token = ""; KeychainHelper.standard.delete(forKey: key)
+                    matches = []; updated = nil; errorMessage = ""
+                }.disabled(loading || token.isEmpty)
+                Spacer()
+                Button(loading ? "Loading…" : "Refresh") {
+                    Task { await refresh() }
+                }.disabled(loading || token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            if let updated {
+                Text("Updated " + updated.formatted(date: .omitted, time: .shortened))
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+            if !errorMessage.isEmpty { Text(errorMessage).font(.caption).foregroundStyle(.orange) }
+            if updated != nil && visibleMatches.isEmpty {
+                Text("No matching fixtures in the returned schedule.").font(.caption).foregroundStyle(.secondary)
+            }
+            ForEach(Array(visibleMatches.prefix(15))) { match in
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(match.home + " · " + match.away).font(.subheadline.weight(.medium))
+                        if let date = ISO8601DateFormatter().date(from: match.utcDate) {
+                            Text(date.formatted(date: .abbreviated, time: .shortened)).font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
+                    if let h = match.score?.fullTime?.home, let a = match.score?.fullTime?.away {
+                        Text("\(h) : \(a)").monospacedDigit().font(.headline)
+                    }
+                    Text(match.status.replacingOccurrences(of: "_", with: " ")).font(.caption2).foregroundStyle(.secondary)
+                }.padding(.vertical, 3)
+            }
+            Text("Data: football-data.org").font(.caption2).foregroundStyle(.secondary)
+        }
+        .padding(14)
+        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
+        .onAppear { if token.isEmpty { token = KeychainHelper.standard.load(forKey: key) ?? "" } }
+    }
+
+    @MainActor
+    private func refresh() async {
+        guard !loading else { return }
+        let secret = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !secret.isEmpty, let url = URL(string: "https://api.football-data.org/v4/matches") else { return }
+        loading = true
+        errorMessage = ""
+        defer { loading = false }
+        var request = URLRequest(url: url, timeoutInterval: 15)
+        request.setValue(secret, forHTTPHeaderField: "X-Auth-Token")
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+                errorMessage = String(localized: "The sports provider refused the request. Check the free token and its quota.")
+                return
+            }
+            matches = try JSONDecoder().decode(MatchResponse.self, from: data).matches
+            updated = Date()
+            KeychainHelper.standard.save(secret, forKey: key)
+        } catch {
+            errorMessage = String(localized: "Could not load the football schedule. Try again later.")
         }
     }
 }

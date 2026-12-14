@@ -7,6 +7,7 @@
 
 import SwiftUI
 import EventKit
+import AppKit
 
 private struct Weekday: Identifiable {
     let id: Int
@@ -19,6 +20,7 @@ struct CalendarDetailView: View {
     @StateObject private var viewModel: InteractiveCalendarViewModel
 
     @State private var isMonthlyView: Bool = false
+    @State private var agendaError: String?
     @Namespace private var calendarAnimation
 
     init() {
@@ -91,6 +93,10 @@ struct CalendarDetailView: View {
             .foregroundStyle(.secondary)
             .padding(.horizontal, 20)
             .padding(.bottom, 6)
+
+            if let agendaError {
+                Text(agendaError).font(.caption).foregroundStyle(.orange).padding(.horizontal, 20)
+            }
 
             scheduleListView
                 .padding(.horizontal, 20)
@@ -267,7 +273,20 @@ struct CalendarDetailView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 8) {
                         ForEach(scheduleItems) { item in
-                            DetailedScheduleItemRow(item: item)
+                            HStack(spacing: 6) {
+                                DetailedScheduleItemRow(item: item)
+                                if item.type == .reminder {
+                                    Button {
+                                        do {
+                                            try calendarService.completeReminder(id: String(item.id.dropFirst("reminder:".count)))
+                                        } catch { agendaError = error.localizedDescription }
+                                    } label: {
+                                        Image(systemName: "checkmark.circle").font(.title3)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .help("Complete in Apple Reminders")
+                                }
+                            }
                         }
                     }
                 }

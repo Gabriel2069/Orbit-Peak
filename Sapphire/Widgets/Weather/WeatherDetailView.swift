@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import AppKit
 
 struct RelativeTimeView: View {
     let date: Date?
@@ -59,6 +60,16 @@ struct WeatherPlayerView: View {
             HStack(spacing: 8) {
                 Spacer()
                 RelativeTimeView(date: viewModel.lastUpdated)
+                Button {
+                    if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.weather") {
+                        NSWorkspace.shared.open(url)
+                    }
+                } label: {
+                    Image(systemName: "arrow.up.right.square")
+                        .font(.caption)
+                }
+                .buttonStyle(.plain)
+                .help("Open Apple Weather")
 
                 Button(action: {
                     viewModel.fetch()
