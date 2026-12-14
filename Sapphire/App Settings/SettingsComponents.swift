@@ -654,6 +654,7 @@ struct ReorderableVStack<Item: Identifiable & Equatable, Content: View>: View {
 }
 
 struct CustomSliderRowView: View {
+    @Environment(\.peakMidnightSettings) private var midnight
     let label: Text
     @Binding var value: Double
     let range: ClosedRange<Double>
@@ -693,7 +694,16 @@ struct CustomSliderRowView: View {
             HStack {
                 label
                 Spacer()
-                Text(String(format: specifier, draft))
+                if midnight {
+                    Text(String(format: specifier, draft))
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(PeakMidnightPalette.glacier)
+                        .padding(.horizontal, 8).padding(.vertical, 5)
+                        .frame(minWidth: 60)
+                        .background(PeakMidnightSurface(radius: 8))
+                } else {
+                    Text(String(format: specifier, draft))
+                }
             }
             Slider(
                 value: Binding(

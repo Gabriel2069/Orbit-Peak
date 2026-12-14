@@ -27,6 +27,8 @@ private extension SensorGroup {
 }
 
 struct SettingsDetailView: View {
+    @Environment(\.peakMidnightSettings) private var midnight
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var subscriptionManager = SubscriptionManager.shared
     var selectedSection: SettingsSection?
 
@@ -42,8 +44,8 @@ struct SettingsDetailView: View {
                 settingsPane(for: selectedSection)
             }
         }
-        .animation(.easeOut(duration: 0.15), value: selectedSection)
-        .animation(.easeOut(duration: 0.15), value: subscriptionManager.activeTier)
+        .animation(midnight || reduceMotion ? nil : .easeOut(duration: 0.15), value: selectedSection)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: subscriptionManager.activeTier)
     }
 
     @ViewBuilder
@@ -1625,6 +1627,7 @@ private struct PieSlicePath: Shape {
 }
 
 struct GeneralSettingsView: View {
+    @Environment(\.peakMidnightSettings) private var midnight
     @EditingSettings var settings: SettingsEditingSession
     @State private var showingCustomConfig = false
     @ObservedObject private var appFetcher = SystemAppFetcher.shared
@@ -1633,9 +1636,11 @@ struct GeneralSettingsView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
-                Text("General")
-                    .font(.largeTitle.bold())
-                    .padding(.bottom)
+                PeakMidnightPageHeading(section: .general, title: "General")
+                if midnight {
+                    PeakMidnightHero { SettingsNavigation.open(.appearance) }
+                    PeakMidnightQuickLinks()
+                }
 
                 VStack(alignment: .leading, spacing: 0) {
                     SettingsSectionHeader(title: "Behavior")
@@ -2759,14 +2764,14 @@ struct MirrorSettingsView: View {
 }
 
 struct CaffeineSettingsView: View {
+    @Environment(\.peakMidnightSettings) private var midnight
     @EditingSettings var settings: SettingsEditingSession
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
-                Text("Caffeinate")
-                    .font(.largeTitle.bold())
-                    .padding(.bottom)
+                PeakMidnightPageHeading(section: .caffeine, title: "Caffeinate")
+                if midnight { PeakMidnightModuleHero(section: .caffeine) }
 
                 VStack(alignment: .leading, spacing: 0) {
                     ToggleRow(
@@ -2830,6 +2835,7 @@ struct CaffeineSettingsView: View {
 }
 
 struct WidgetsSettingsView: View {
+    @Environment(\.peakMidnightSettings) private var midnight
     @EditingSettings var settings: SettingsEditingSession
     @ObservedObject private var subscriptionManager = SubscriptionManager.shared
 
@@ -2845,7 +2851,8 @@ struct WidgetsSettingsView: View {
 
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
-                Text("Widgets").font(.largeTitle.bold()).padding(.bottom)
+                PeakMidnightPageHeading(section: .widgets, title: "Widgets")
+                if midnight { PeakMidnightModuleHero(section: .widgets) }
 
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Behavior").font(.headline).padding([.top, .horizontal])
@@ -2903,6 +2910,7 @@ struct WidgetsSettingsView: View {
 }
 
 struct LiveActivitiesSettingsView: View {
+    @Environment(\.peakMidnightSettings) private var midnight
     @EditingSettings var settings: SettingsEditingSession
     @ObservedObject private var subscriptionManager = SubscriptionManager.shared
     @State private var availableSensors: [any Sensor_p] = []
@@ -2965,7 +2973,8 @@ struct LiveActivitiesSettingsView: View {
 
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
-                Text("Live Activities").font(.largeTitle.bold()).padding(.bottom)
+                PeakMidnightPageHeading(section: .liveActivities, title: "Live Activities")
+                if midnight { PeakMidnightModuleHero(section: .liveActivities) }
                 VStack(alignment: .leading, spacing: 0) {
                     Text("General Behavior").font(.headline).padding([.top, .horizontal])
                     ToggleRow(
@@ -3845,15 +3854,15 @@ struct BatteryInfoSettingsView: View {
 }
 
 struct LockScreenSettingsView: View {
+    @Environment(\.peakMidnightSettings) private var midnight
     @EditingSettings var settings: SettingsEditingSession
     @State private var notchsettingsHaveChanged: Bool = false
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
-                Text("Lock Screen")
-                    .font(.largeTitle.bold())
-                    .padding(.bottom)
+                PeakMidnightPageHeading(section: .lockScreen, title: "Lock Screen")
+                if midnight { PeakMidnightModuleHero(section: .lockScreen) }
 
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Wallpaper").font(.headline).padding([.top, .horizontal])
@@ -5122,14 +5131,14 @@ fileprivate struct AppPickerView: View {
 }
 
 struct NotificationsSettingsView: View {
+    @Environment(\.peakMidnightSettings) private var midnight
     @EditingSettings var settings: SettingsEditingSession
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
-                Text("Notifications")
-                    .font(.largeTitle.bold())
-                    .padding(.bottom)
+                PeakMidnightPageHeading(section: .notifications, title: "Notifications")
+                if midnight { PeakMidnightModuleHero(section: .notifications) }
 
                 InfoContainer(text: "All notifications and focus features are in development.", iconName: "info.circle.fill", color: .yellow)
 
@@ -8886,6 +8895,7 @@ struct AddTaskView: View {
 }
 
 struct HUDSettingsView: View {
+    @Environment(\.peakMidnightSettings) private var midnight
     @EditingSettings var settings: SettingsEditingSession
     @State private var showsAdvancedAppearance = false
 
@@ -8995,9 +9005,8 @@ struct HUDSettingsView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
-                Text("HUD")
-                    .font(.largeTitle.bold())
-                    .padding(.bottom)
+                PeakMidnightPageHeading(section: .hud, title: "HUD")
+                if midnight { PeakMidnightModuleHero(section: .hud) }
 
                 // MARK: HUD Appearance
                 VStack(alignment: .leading, spacing: 0) {
@@ -9398,6 +9407,7 @@ struct HUDSettingsView: View {
 }
 
 struct MusicSettingsView: View {
+    @Environment(\.peakMidnightSettings) private var midnight
     @EditingSettings var settings: SettingsEditingSession
 
     @State private var isPrivateApiLoading = false
@@ -9415,7 +9425,8 @@ struct MusicSettingsView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
-                Text("Music").font(.largeTitle.bold())
+                PeakMidnightPageHeading(section: .music, title: "Music")
+                if midnight { PeakMidnightModuleHero(section: .music) }
 
                 Picker("Music section", selection: $selectedTab) {
                     ForEach(MusicSettingsTab.allCases) { tab in
@@ -9960,14 +9971,14 @@ fileprivate struct PlayerButtonSettingsRow: View {
 }
 
 struct WeatherSettingsView: View {
+    @Environment(\.peakMidnightSettings) private var midnight
     @EditingSettings var settings: SettingsEditingSession
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
-                Text("Weather")
-                    .font(.largeTitle.bold())
-                    .padding(.bottom)
+                PeakMidnightPageHeading(section: .weather, title: "Weather")
+                if midnight { PeakMidnightModuleHero(section: .weather) }
 
                 VStack(spacing: 0) {
                     HStack {
@@ -10009,6 +10020,7 @@ struct WeatherSettingsView: View {
 }
 
 struct CalendarSettingsView: View {
+    @Environment(\.peakMidnightSettings) private var midnight
     @EditingSettings var settings: SettingsEditingSession
 
     private var isLastEnabledWidget: Bool {
@@ -10028,9 +10040,8 @@ struct CalendarSettingsView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
-                Text("Calendar & Reminders")
-                    .font(.largeTitle.bold())
-                    .padding(.bottom)
+                PeakMidnightPageHeading(section: .calendar, title: "Calendar & Reminders")
+                if midnight { PeakMidnightModuleHero(section: .calendar) }
 
                 VStack(alignment: .leading, spacing: 0) {
                     ToggleRow(
@@ -10765,14 +10776,14 @@ struct DailySummaryCard: View {
 }
 
 struct BluetoothSettingsView: View {
+    @Environment(\.peakMidnightSettings) private var midnight
     @EditingSettings var settings: SettingsEditingSession
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
-                Text("Bluetooth")
-                    .font(.largeTitle.bold())
-                    .padding(.bottom)
+                PeakMidnightPageHeading(section: .bluetooth, title: "Bluetooth")
+                if midnight { PeakMidnightModuleHero(section: .bluetooth) }
 
                 VStack(spacing: 0) {
                     Text("Notifications").font(.headline).padding([.top, .horizontal])
@@ -10955,6 +10966,7 @@ struct NearbyShareSettingsView: View {
 }
 
 struct AboutSettingsView: View {
+    @Environment(\.peakMidnightSettings) private var midnight
     private static let backupDateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd-HHmm"
@@ -10997,7 +11009,7 @@ struct AboutSettingsView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
-                Text("About").font(.largeTitle.bold()).padding(.bottom)
+                PeakMidnightPageHeading(section: .about, title: "About")
 
                 HStack {
                     Image(nsImage: NSApp.applicationIconImage)
@@ -11766,13 +11778,14 @@ fileprivate struct NotchBarSpacerWidthRow: View {
 }
 
 struct AppearanceSettingsView: View {
+    @Environment(\.peakMidnightSettings) private var midnight
     @EditingSettings var settings: SettingsEditingSession
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 40) {
-                Text("Appearance")
-                    .font(.largeTitle.bold())
+            LazyVStack(alignment: .leading, spacing: midnight ? 18 : 40) {
+                PeakMidnightPageHeading(section: .appearance, title: "Appearance")
+                if midnight { PeakMidnightModuleHero(section: .appearance) }
                 DisplaySettingsView()
                 NotchAppearanceDisplaySection()
                 MenuBarHidingSettingsView()

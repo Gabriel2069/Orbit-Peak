@@ -47,6 +47,7 @@ struct SettingsSidebarView: View {
     @ObservedObject private var subscriptionManager = SubscriptionManager.shared
     @State private var searchText = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var navigationSelection
 
     private var filteredGroups: [SettingsSidebarGroup] {
         SettingsSection.sidebarGroups(matching: searchText)
@@ -82,11 +83,9 @@ struct SettingsSidebarView: View {
                     .aspectRatio(contentMode: .fit)
                     .frame(width: 42, height: 42)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Orbit Peak").font(.system(size: 17, weight: .semibold))
-                    Text("Orbit Midnight")
-                        .font(.system(size: 10, weight: .semibold))
-                        .tracking(1.1)
-                        .foregroundStyle(PeakMidnightPalette.glacier)
+                    Text(verbatim: "ORBIT")
+                        .font(.system(size: 10, weight: .semibold)).tracking(2.4)
+                    Text(verbatim: "Peak").font(.system(size: 23, weight: .semibold))
                 }
                 Spacer()
             }
@@ -108,7 +107,8 @@ struct SettingsSidebarView: View {
                             SidebarRowView(
                                 section: section,
                                 isPremiumLocked: lockedSections.contains(section),
-                                isSelected: selectedSection == section
+                                isSelected: selectedSection == section,
+                                navigationSelection: navigationSelection
                             )
                             .tag(section)
                             .listRowInsets(EdgeInsets(top: 1, leading: 7, bottom: 1, trailing: 7))
@@ -117,20 +117,19 @@ struct SettingsSidebarView: View {
                     } header: {
                         Text(verbatim: group.title)
                             .font(.system(size: 10, weight: .semibold))
-                            .tracking(0.6)
+                            .tracking(1.2)
                             .foregroundStyle(.secondary)
                     }
                 }
             }
             .listStyle(.sidebar).scrollContentBackground(.hidden)
+            .animation(reduceMotion ? nil : PeakMidnightMotion.selection, value: selectedSection)
             .frame(maxHeight: .infinity, alignment: .top)
             .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("SapphireSelectSection"))) { notification in
                 if let sectionName = notification.object as? String,
                    let section = SettingsSection(rawValue: sectionName) {
-                    withAnimation(reduceMotion ? nil : PeakMidnightMotion.page) {
-                        self.selectedSection = section
-                        self.showAccountPane = false
-                    }
+                    self.selectedSection = section
+                    self.showAccountPane = false
                 }
             }
 
@@ -246,19 +245,11 @@ fileprivate struct SidebarRowView: View {
     let section: SettingsSection
     let isPremiumLocked: Bool
     let isSelected: Bool
+    let navigationSelection: Namespace.ID
 
     var body: some View {
-        HStack(spacing: 8) {
-            Capsule()
-                .fill(PeakMidnightPalette.glacier)
-                .frame(width: 3, height: 17)
-                .opacity(isSelected ? 1 : 0)
-                .accessibilityHidden(true)
-            Image(systemName: section.systemImage)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(PeakMidnightPalette.glacier)
-                .frame(width: 27, height: 27)
-                .background(PeakMidnightSurface(radius: 8, selected: isSelected))
+        HStack(spacing: 9) {
+            PeakMidnightModuleIcon(symbol: section.systemImage, size: 27)
             Text(verbatim: section.label)
                 .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
                 .foregroundStyle(.primary)
@@ -277,11 +268,19 @@ fileprivate struct SidebarRowView: View {
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.secondary)
             }
+            Capsule()
+                .fill(PeakMidnightPalette.glacier)
+                .frame(width: 3, height: 17)
+                .opacity(isSelected ? 1 : 0)
+                .accessibilityHidden(true)
         }
-        .padding(.vertical, 3)
-        .padding(.horizontal, 5)
+        .padding(.vertical, 4)
+        .padding(.horizontal, 7)
         .background {
-            if isSelected { PeakMidnightSurface(radius: 12, selected: true) }
+            if isSelected {
+                PeakMidnightSurface(radius: 12, selected: true)
+                    .matchedGeometryEffect(id: "peak-navigation", in: navigationSelection)
+            }
         }
         .modifier(PeakMidnightHover(radius: 12))
     }

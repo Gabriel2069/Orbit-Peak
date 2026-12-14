@@ -38,23 +38,15 @@ struct SettingsView: View {
                     .padding(.leading, 12)
                     .padding(.vertical, 12)
 
-                VStack(spacing: 0) {
-                    if selectedSection == .general {
-                        PeakMidnightHero {
-                            selectedSection = .appearance
-                            showAccountPane = false
-                        }
-                        .padding(.horizontal, 25)
-                        .padding(.top, 14)
-                        .padding(.bottom, 4)
-                        .transition(.opacity)
-                    }
-                    SettingsDetailView(selectedSection: selectedSection ?? .general)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-                .padding(.top, 34)
-                .padding(.trailing, 8)
-                .animation(reduceMotion ? nil : PeakMidnightMotion.page, value: selectedSection)
+                SettingsDetailView(selectedSection: selectedSection ?? .general)
+                    .id(selectedSection ?? .general)
+                    .transition(reduceMotion ? .identity : .asymmetric(
+                        insertion: .opacity.combined(with: .offset(x: 0, y: 7)),
+                        removal: .opacity))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.top, 30)
+                    .padding(.trailing, 8)
+                    .animation(reduceMotion ? nil : PeakMidnightMotion.page, value: selectedSection)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -66,10 +58,8 @@ struct SettingsView: View {
         .ignoresSafeArea(.container, edges: .top)
         .preferredColorScheme(.dark)
         .onReceive(NotificationCenter.default.publisher(for: .sapphireOpenAccountPane)) { _ in
-            withAnimation(reduceMotion ? nil : PeakMidnightMotion.page) {
-                showAccountPane = false
-                selectedSection = .about
-            }
+            showAccountPane = false
+            selectedSection = .about
         }
         .onReceive(NotificationCenter.default.publisher(for: .sapphireSettingsWillClose)) { _ in
             editingSession.flushPendingSave()
@@ -110,6 +100,7 @@ enum PeakMidnightMotion {
     static let hover = Animation.easeOut(duration: 0.16)
     static let press = Animation.easeOut(duration: 0.10)
     static let page = Animation.timingCurve(0.22, 0.72, 0.24, 1, duration: 0.26)
+    static let selection = Animation.spring(response: 0.29, dampingFraction: 0.88)
 }
 
 struct PeakMidnightBackdrop: View {
@@ -165,17 +156,18 @@ struct PeakMidnightHover: ViewModifier {
     @State private var hovered = false
     let radius: CGFloat
     var pressed = false
+    var prominent = false
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content
             .overlay {
-                shape.fill(LinearGradient(colors: [.white.opacity(hovered && enabled ? 0.09 : 0),
+                shape.fill(LinearGradient(colors: [.white.opacity(hovered && enabled ? (prominent ? 0.17 : 0.09) : 0),
                                                    PeakMidnightPalette.glacier.opacity(hovered && enabled ? 0.035 : 0)],
                                           startPoint: .topLeading, endPoint: .bottomTrailing))
                     .allowsHitTesting(false)
             }
             .overlay {
-                shape.strokeBorder(PeakMidnightPalette.glacier.opacity(hovered && enabled ? 0.46 : 0), lineWidth: 1)
+                shape.strokeBorder(PeakMidnightPalette.glacier.opacity(hovered && enabled ? (prominent ? 0.75 : 0.46) : 0), lineWidth: 1)
                     .allowsHitTesting(false)
             }
             .contentShape(shape)
@@ -189,15 +181,37 @@ struct PeakMidnightHover: ViewModifier {
 
 struct PeakMidnightButtonStyle: ButtonStyle {
     var radius: CGFloat = 12
+    var prominent = false
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.modifier(PeakMidnightHover(radius: radius, pressed: configuration.isPressed))
+        configuration.label.modifier(PeakMidnightHover(radius: radius, pressed: configuration.isPressed, prominent: prominent))
     }
 }
 
-private struct PeakMidnightHero: View {
+struct PeakMidnightHero: View {
     let openAppearance: () -> Void
     var body: some View {
-        HStack(spacing: 14) {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 18) {
+                heroCopy
+                Spacer(minLength: 8)
+                PeakMidnightNotchArt()
+                    .frame(width: 166, height: 94)
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 14) {
+                heroCopy
+                PeakMidnightNotchArt()
+                    .frame(height: 94)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(22)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(PeakMidnightSurface(radius: 25, material: true))
+    }
+
+    private var heroCopy: some View {
             VStack(alignment: .leading, spacing: 7) {
                 Text("ORBIT MIDNIGHT")
                     .font(.system(size: 10, weight: .semibold))
@@ -212,16 +226,8 @@ private struct PeakMidnightHero: View {
                         .padding(.horizontal, 13).padding(.vertical, 8)
                         .background(PeakMidnightPalette.glacier, in: Capsule())
                 }
-                .buttonStyle(PeakMidnightButtonStyle(radius: 20))
+                .buttonStyle(PeakMidnightButtonStyle(radius: 20, prominent: true))
             }
-            Spacer(minLength: 4)
-            PeakMidnightNotchArt()
-                .frame(width: 166, height: 94)
-                .accessibilityHidden(true)
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(PeakMidnightSurface(radius: 25, material: true))
     }
 }
 
@@ -245,7 +251,15 @@ private struct PeakMidnightNotchArt: View {
                                              startPoint: .topLeading, endPoint: .bottomTrailing))
                         .padding(3)
                     RoundedRectangle(cornerRadius: 7)
+                        .fill(RadialGradient(colors: [.white.opacity(0.18), .clear],
+                                             center: .topLeading, startRadius: 0, endRadius: 100))
+                        .padding(3)
+                    RoundedRectangle(cornerRadius: 7)
                         .strokeBorder(.white.opacity(0.30), lineWidth: 1).padding(3)
+                    RoundedRectangle(cornerRadius: 5)
+                        .strokeBorder(LinearGradient(colors: [.white.opacity(0.30), .clear, .black.opacity(0.20)],
+                                                    startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+                        .padding(5)
                     RoundedRectangle(cornerRadius: 4)
                         .fill(Color.black)
                         .frame(width: 55, height: 12)
@@ -270,6 +284,94 @@ private struct PeakMidnightNotchArt: View {
                     .frame(width: 161, height: 5)
             }
             .shadow(color: .black.opacity(0.32), radius: 5, x: 0, y: 5)
+        }
+    }
+}
+
+
+// Existing section labels and descriptions remain the localization source.
+struct PeakMidnightPageHeading: View {
+    @Environment(\.peakMidnightSettings) private var midnight
+    let section: SettingsSection
+    let title: LocalizedStringKey
+    var body: some View {
+        if midnight {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title).font(.system(size: 30, weight: .semibold))
+                Text(verbatim: section.shortDescription)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            Text(title).font(.largeTitle.bold()).padding(.bottom)
+        }
+    }
+}
+
+struct PeakMidnightModuleHero: View {
+    let section: SettingsSection
+    var body: some View {
+        HStack(spacing: 18) {
+            PeakMidnightModuleIcon(symbol: section.systemImage, size: 58)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(verbatim: section.label).font(.system(size: 22, weight: .semibold))
+                Text(verbatim: section.shortDescription)
+                    .font(.subheadline).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(PeakMidnightSurface(radius: 24, material: true))
+    }
+}
+
+struct PeakMidnightModuleIcon: View {
+    let symbol: String
+    let size: CGFloat
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.47, weight: .medium))
+            .foregroundStyle(LinearGradient(colors: [PeakMidnightPalette.glacier, PeakMidnightPalette.glacier.opacity(0.72)],
+                                            startPoint: .topLeading, endPoint: .bottomTrailing))
+            .frame(width: size, height: size)
+            .background(PeakMidnightSurface(radius: size * 0.29, selected: size >= 34))
+            .accessibilityHidden(true)
+    }
+}
+
+struct PeakMidnightQuickLinks: View {
+    private let destinations: [SettingsSection] = [.widgets, .music, .calendar, .apps]
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: 10, alignment: .topLeading)], spacing: 10) {
+            ForEach(destinations) { section in
+                Button { SettingsNavigation.open(section) } label: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            PeakMidnightModuleIcon(symbol: section.systemImage, size: 34)
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                        Text(verbatim: section.label).font(.headline)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(verbatim: section.shortDescription)
+                            .font(.caption).foregroundStyle(.secondary)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 100, alignment: .topLeading)
+                    .padding(13)
+                    .background(PeakMidnightSurface(radius: 15))
+                }
+                .buttonStyle(PeakMidnightButtonStyle(radius: 15))
+                .help(section.shortDescription)
+            }
         }
     }
 }
