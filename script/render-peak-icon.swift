@@ -32,7 +32,9 @@ for pixels in [16,32,64,128,256,512,1024] {
     // Clip each stroked shape separately to preserve the union at any overlap.
     for (path, width) in [(tower, CGFloat(15.84)),(orbit, CGFloat(10.56))] {
         ctx.saveGState()
-        ctx.addPath(path.copy(strokingWithWidth: width, lineCap: .round, lineJoin: .round, miterLimit: 10), transform: local)
+        let stroked = path.copy(strokingWithWidth: width, lineCap: .round, lineJoin: .round, miterLimit: 10)
+        guard let transformed = stroked.copy(using: &local) else { fatalError("Peak icon transform failed") }
+        ctx.addPath(transformed)
         ctx.clip()
         ctx.drawLinearGradient(gradient, start: .zero, end: p(100,100), options: [.drawsBeforeStartLocation,.drawsAfterEndLocation])
         ctx.restoreGState()
