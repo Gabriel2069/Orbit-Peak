@@ -56,8 +56,21 @@ final class SmartInboxMonitor: ObservableObject {
     @Published private(set) var activeParcels: [ParcelShipment] = []
 
     func presentOTP(code: String, source: String, title: String, body: String) {}
-    func consumeOTP(_ code: String) {}
-    func hasConsumedOTP(_ code: String) -> Bool { false }
+    // Keep recent acknowledgements only in memory; never persist codes.
+    private let consumptionLock = NSLock()
+    private var consumedUntil: [String: Date] = [:]
+    func consumeOTP(_ code: String) {
+        consumptionLock.lock()
+        defer { consumptionLock.unlock() }
+        let now = Date()
+        consumedUntil = consumedUntil.filter { $0.value > now }
+        if consumedUntil[code] == nil { consumedUntil[code] = now.addingTimeInterval(120) }
+    }
+    func hasConsumedOTP(_ code: String) -> Bool {
+        consumptionLock.lock()
+        defer { consumptionLock.unlock() }
+        return (consumedUntil[code] ?? .distantPast) > Date()
+    }
     func dismissOTP() {}
 }
 #endif

@@ -1251,10 +1251,10 @@ struct Settings: Codable, Equatable {
     var notesIconEnabled: Bool = true
     var clipboardIconEnabled: Bool = true
     var fileShelfIconEnabled: Bool = true
-    var focusSessionIconEnabled: Bool = true
+    var focusSessionIconEnabled: Bool = false
     var batteryEstimatorEnabled: Bool = true
     var showMultiAudioIcon: Bool = true
-    var intelligenceEnabled: Bool = true
+    var intelligenceEnabled: Bool = false
     var intelligenceBackend: LLMBackend = .auto
     var intelligenceGeminiSpeedMode: GeminiSpeedMode = .fast
     var intelligenceGeminiModel: GeminiModelOption = .flash35Lite
@@ -1572,7 +1572,7 @@ struct Settings: Codable, Equatable {
     var dmgInstallerOfferOnManualMount: Bool = false
     var timerWidgetEnabled: Bool = false
     var batteryWidgetEnabled: Bool = true
-    var focusSessionWidgetEnabled: Bool = true
+    var focusSessionWidgetEnabled: Bool = false
     var storageWidgetEnabled: Bool = false
     var storageOpenOnClick: Bool = true
     var selectedShortcuts: [ShortcutInfo] = []
@@ -1593,10 +1593,10 @@ struct Settings: Codable, Equatable {
     var batteryChargingActivityEnabled: Bool = true
     var eyeBreakLiveActivityEnabled: Bool = false
     var desktopLiveActivityEnabled: Bool = true
-    var focusLiveActivityEnabled: Bool = true
-    var focusSessionLiveActivityEnabled: Bool = true
+    var focusLiveActivityEnabled: Bool = false
+    var focusSessionLiveActivityEnabled: Bool = false
     var focusSessionLiveActivityShowTime: Bool = true
-    var focusNotificationsEnabled: Bool = true
+    var focusNotificationsEnabled: Bool = false
     var focusSessionDuration: TimeInterval = 90 * 60
     var focusBreakEnabled: Bool = false
     var focusBreakDuration: TimeInterval = 0
@@ -1853,11 +1853,11 @@ struct Settings: Codable, Equatable {
     var showPopularityInMusicPlayer: Bool = true
     var musicWidgetVisibility: MusicWidgetVisibility = .always
     var preferAirPlayOverSpotify: Bool = true
-    var spotifyCanvasLiveVideo: Bool = true
-    var showSpotifySourceTab: Bool = true
-    var spotifyShowArtistProfile: Bool = true
-    var spotifyShowSuggestedSongs: Bool = true
-    var spotifyShowNextSong: Bool = true
+    var spotifyCanvasLiveVideo: Bool = false
+    var showSpotifySourceTab: Bool = false
+    var spotifyShowArtistProfile: Bool = false
+    var spotifyShowSuggestedSongs: Bool = false
+    var spotifyShowNextSong: Bool = false
     var spotifyShowNextSongAlbumArt: Bool = true
     var spotifyShowConcertTickets: Bool = false
     var spotifyShowAccountBadge: Bool = true
@@ -2006,7 +2006,7 @@ struct Settings: Codable, Equatable {
     var faceIDSpoofLockDuration: Double = 3.0
     var faceIDAntiSpoofAcceptThreshold: Double = 0.50
     var faceIDMismatchTimeout: Double = 30.0
-    var faceIDKeepModelsInMemory: Bool = true
+    var faceIDKeepModelsInMemory: Bool = false
     /// Face ID authenticates as usual but waits for a key press before typing the password.
     var faceIDRequireKeyToUnlock: Bool = false
     var faceIDIlluminateInDark: Bool = true
@@ -2031,7 +2031,7 @@ struct Settings: Codable, Equatable {
     var parcelTrackingEnabled: Bool = true
     var parcelLiveActivityEnabled: Bool = true
     var otpLiveActivityEnabled: Bool = true
-    var nearbyShareEnabled: Bool = true
+    var nearbyShareEnabled: Bool = false
     var nearbyShareDeviceDisplayName: String = Host.current().localizedName ?? "My Mac"
     var nearbyShareDownloadLocationPath: String = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first!.path
     var nearbyShareOpenOnClick: Bool = true

@@ -452,19 +452,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         FractalAppHooks.didFinishLaunching()
 
         SapphireStandardMenu.installIfNeeded()
-        ContinuityServicesProvider.shared.install()
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(handleHelperConnectionLost),
             name: .sapphireHelperConnectionLost,
             object: nil
         )
-        SapphireAnalytics.scheduleBootstrap(after: 8)
-        if launchMode == .normal {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-                FaceIDModelManager.shared.applyResidencyPolicy()
-            }
-        }
+
         let launchStartDate = performanceLaunchStart.date
         let launchDuration = ProcessInfo.processInfo.systemUptime - performanceLaunchStart.uptime
         SapphireAnalytics.whenReady {
@@ -482,11 +476,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             SapphireBrowserIntegration.shared.start()
         }
         SandboxIntegration.shared.start()
-        _ = FocusProfileStore.shared
-        FocusTriggerEngine.shared.start()
         CaffeineManager.shared.bootstrap()
 
-        NearbyConnectionManager.shared.deviceDisplayName = settingsModel.current.nearbyShareDeviceDisplayName
         observeSettings()
 
         if launchMode == .normal,
@@ -925,8 +916,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         extraClickFilterManager.start()
         keyboardDebounceManager.start()
         superKeyManager.start()
-        menuBarReadoutsManager.start()
-        systemAlertsManager.start()
+        if settingsModel.current.monitoringMenuBarReadoutsEnabled { menuBarReadoutsManager.start() }
+        if settingsModel.current.monitoringAlertsEnabled { systemAlertsManager.start() }
         if StartupHealthMarker.shared.isRecoveryLaunch {
             print("[AppDelegate] Recovery launch: Live Wallpaper and agent activity detection stay off until the next launch.")
         } else {
@@ -937,11 +928,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             LiveWallpaperManager.shared.start()
         }
         _ = archiveExtractor
-        _ = keyboardShortcutManager
         _ = plainTextPasteManager
-        _ = focusSessionShortcutMonitor
-        _ = focusScheduleManager
-        _ = appLockManager
         _ = lidAngleAutomationManager
         setupStatusBarItem()
         initializeBackgroundServices()
@@ -961,9 +948,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         NotificationCenter.default.addObserver(self, selector: #selector(handleSubscriptionSessionRevoked(_:)), name: .subscriptionSessionRevoked, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(handleAccountPaneOpened), name: .sapphireOpenAccountPane, object: nil)
         UNUserNotificationCenter.current().delegate = self
-        NearbyConnectionManager.shared.mainAppDelegate = self
-        startNearbyShareIfNeeded()
-        continuityManager.startIfEnabled()
         UpdateChecker.shared.startPeriodicChecks(interval: 5 * 60 * 60)
         InstalledAppUpdatesChecker.shared.applySettings(
             installedAppUpdatesEnabled: settingsModel.current.installedAppUpdatesEnabled,

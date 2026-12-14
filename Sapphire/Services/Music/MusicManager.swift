@@ -449,8 +449,8 @@ class MusicManager {
         setupNotificationObservers()
         setupVolumeListener()
         setupSettingsObserver()
-        setupSpotifyBootstrapObserver()
-        scheduleDeferredSpotifyBootstrap()
+        // Peak uses the native macOS media stream (including Deezer in browsers).
+        // Do not initiate service-specific account bootstrap on launch.
         mediaController.startListening()
     }
 
@@ -1852,7 +1852,12 @@ class MusicManager {
 
         mediaController.onTrackInfoReceived = { [weak self] trackInfo in
             Task { @MainActor in
-                guard let self = self, let track = trackInfo else { return }
+                guard let self = self else { return }
+                guard let track = trackInfo else {
+                    self.publishMergedSources(self.mergedSourcesWithSpotifyLive(self.mediaController.activeClients), reselect: true)
+                    if self.activeMediaSources.isEmpty { self.clearPlayerState() }
+                    return
+                }
                 let bundle = MediaApplicationIdentity.canonicalBundleID(track.payload.bundleIdentifier) ?? track.payload.bundleIdentifier ?? "unknown"
                 guard self.settingsModel.settings.isMediaAppVisible(bundleID: bundle) else { return }
                 let newKey = bundle
@@ -2682,9 +2687,9 @@ class MusicManager {
         self.isPlaying = false; self.totalDuration = 0; self.currentElapsedTime = 0
         self.lastHandledTrackKey = nil
         self.resetLyricsState()
-        if settingsModel.current.musicWidgetVisibility != .always {
-            self.title = nil; self.artist = nil; self.album = nil; clearArtwork()
-        }
+        // A permanently visible widget is not a permanently visible old track.
+        self.title = nil; self.artist = nil; self.album = nil; clearArtwork()
+        self.lastKnownBundleID = nil
     }
 
     private func refreshTimers() {

@@ -354,6 +354,7 @@ final class NativeMediaController: NSObject {
         stream = nil
         Self.closePipes(of: launch)
         print("[NativeMediaController] Stream process exited (status \(status)).")
+        clearActiveSystemMedia(notify: true)
         onListenerTerminated?()
         scheduleRestartAfterExit(lifetime: Date().timeIntervalSince(launch.startedAt))
     }

@@ -2481,6 +2481,10 @@ class LiveActivityManager {
         guard settingsModel.current.otpLiveActivityEnabled else { return nil }
 
         if let event = SmartInboxMonitor.shared.latestOTP {
+            if Date().timeIntervalSince(event.date) >= 20 {
+                SmartInboxMonitor.shared.dismissOTP()
+                return nil
+            }
             if SmartInboxMonitor.shared.hasConsumedOTP(event.code), currentActivity != .otp {
                 SmartInboxMonitor.shared.dismissOTP()
                 return nil
@@ -2493,6 +2497,7 @@ class LiveActivityManager {
         notificationManager.start()
         if let notification = notificationManager.latestNotification,
            let code = notification.verificationCode {
+            guard Date().timeIntervalSince(notification.date) < 20 else { return nil }
             if SmartInboxMonitor.shared.hasConsumedOTP(code) {
                 return nil
             }
