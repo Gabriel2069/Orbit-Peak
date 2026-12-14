@@ -96,26 +96,36 @@ class CalendarService: ObservableObject {
     }
 
     func requestAccess() {
-        eventStore.requestFullAccessToEvents { [weak self] (granted, error) in
-            if granted && error == nil {
+        eventStore.requestFullAccessToEvents { [weak self] (_, _) in
+            DispatchQueue.main.async {
+                self?.refreshUpcomingAgenda()
                 self?.requestRemindersAccess()
-            } else {
-                print("[CalendarService] Calendar access denied or error: \(error?.localizedDescription ?? "Unknown error")")
             }
         }
     }
 
     private func requestRemindersAccess() {
-        eventStore.requestFullAccessToReminders { [weak self] (granted, error) in
-            if granted && error == nil {
-                DispatchQueue.main.async {
-                    self?.fetchEvents(for: Date())
-                    self?.fetchAllUpcomingEvents()
-                    self?.fetchReminders(for: Date())
-                    self?.fetchAllUpcomingReminders()
-                }
+        eventStore.requestFullAccessToReminders { [weak self] (_, _) in
+            DispatchQueue.main.async { self?.refreshUpcomingAgenda() }
+        }
+    }
+
+    func refreshUpcomingAgenda() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            if EKEventStore.authorizationStatus(for: .event) == .fullAccess {
+                self.fetchEvents(for: self.currentlyTrackedDate)
+                self.fetchAllUpcomingEvents()
             } else {
-                 print("[CalendarService] Reminders access denied or error: \(error?.localizedDescription ?? "Unknown error")")
+                self.eventsForSelectedDate = []
+                self.upcomingEvents = []
+            }
+            if EKEventStore.authorizationStatus(for: .reminder) == .fullAccess {
+                self.fetchReminders(for: self.currentlyTrackedDate)
+                self.fetchAllUpcomingReminders()
+            } else {
+                self.remindersForSelectedDate = []
+                self.upcomingReminders = []
             }
         }
     }
@@ -138,9 +148,7 @@ class CalendarService: ObservableObject {
     }
 
     @objc private func applicationDidBecomeActive() {
-        guard hasAnyAccess else { return }
-        fetchEvents(for: currentlyTrackedDate)
-        fetchAllUpcomingEvents()
+        refreshUpcomingAgenda()
     }
 
     private func visibleEventCalendars() -> [EKCalendar] {

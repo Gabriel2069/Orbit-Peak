@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import EventKit
 import AppKit
 
 // MARK: - Lock Screen Navigation
@@ -100,7 +101,7 @@ struct LockScreenMainWidgetContainerView: View {
                 maxMainWidgetHeight = maxHeight
             }
         }
-        .environment(\.lockScreenWidgetHeight, maxMainWidgetHeight > 0 ? maxMainWidgetHeight : nil)
+        .environment(\.lockScreenWidgetHeight, nil)
         .environmentObject(navigationManager)
     }
 
@@ -113,7 +114,7 @@ struct LockScreenMainWidgetContainerView: View {
             LockScreenConditionalMusicView(
                 showWhenPaused: settings.settings.lockScreenShowMusicWhenPaused
             ) {
-                musicNavigationHostView
+                PeakCompactLockMusicView()
             }
             .transition(fadeTransition)
         case .weather:
@@ -233,16 +234,100 @@ struct LockScreenWeatherView: View {
     }
 }
 
+// Compact, read-only lock-screen agenda. Full calendar remains in the notch.
 struct LockScreenCalendarView: View {
-    @Environment(\.lockScreenWidgetHeight) private var _lockScreenWidgetHeight: CGFloat?
+    @EnvironmentObject private var calendarService: CalendarService
+
+    private var nextEvents: [EKEvent] {
+        Array(calendarService.upcomingEvents.filter { $0.endDate > Date() }.prefix(2))
+    }
 
     var body: some View {
-        CalendarDetailView()
-            .padding(LockScreenConfiguration.backgroundPadding)
-            .measureSize()
-            .frame(minHeight: _lockScreenWidgetHeight, alignment: .top)
-            .background(
-                LockScreenCardSurface()
-            )
+        VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                Image(systemName: "calendar").foregroundStyle(Color(red: 0.65, green: 0.79, blue: 0.96))
+                Text("Agenda").font(.system(size: 12, weight: .semibold))
+                Spacer(minLength: 0)
+                Text(Date(), format: .dateTime.day().month(.abbreviated))
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            if nextEvents.isEmpty {
+                Text("No upcoming events").font(.system(size: 12)).foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            ForEach(Array(nextEvents.enumerated()), id: \.offset) { _, event in
+                HStack(spacing: 7) {
+                    Circle().fill(Color(red: 0.65, green: 0.79, blue: 0.96)).frame(width: 5, height: 5)
+                    Text(event.title ?? "").font(.system(size: 12, weight: .medium)).lineLimit(1)
+                    Spacer(minLength: 0)
+                    Text(event.startDate, format: .dateTime.hour().minute())
+                        .font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary)
+                }
+            }
+            if let reminder = calendarService.upcomingReminders.first {
+                HStack(spacing: 6) {
+                    Image(systemName: "checklist").foregroundStyle(.secondary)
+                    Text(reminder.title ?? "").lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .font(.system(size: 11))
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .frame(width: 300, height: 116, alignment: .topLeading)
+        .foregroundStyle(.white)
+        .background(LockScreenCardSurface())
+        .onAppear { calendarService.refreshUpcomingAgenda() }
+    }
+}
+
+private struct PeakCompactLockMusicView: View {
+    private var music: MusicManager { .shared }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 11) {
+                MusicArtworkImage(image: music.artwork, size: 43)
+                    .clipShape(RoundedRectangle(cornerRadius: 9))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(music.title ?? String(localized: "Nothing Playing"))
+                        .font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    Text(music.artist ?? "").font(.system(size: 11))
+                        .foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Button {
+                    LockScreenMusicPaneController.shared.open()
+                } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .font(.system(size: 13, weight: .medium))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("Expand music"))
+            }
+            HStack(spacing: 24) {
+                Spacer(minLength: 0)
+                Button { Task { await music.previousTrack() } } label: {
+                    Image(systemName: "backward.fill")
+                }
+                Button {
+                    Task { if music.isPlaying { await music.pause() } else { await music.play() } }
+                } label: {
+                    Image(systemName: music.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 19, weight: .semibold))
+                }
+                Button { Task { await music.nextTrack() } } label: {
+                    Image(systemName: "forward.fill")
+                }
+                Spacer(minLength: 0)
+            }
+            .font(.system(size: 14, weight: .semibold))
+            .buttonStyle(.plain)
+        }
+        .padding(14)
+        .frame(width: 300, height: 116, alignment: .center)
+        .foregroundStyle(.white)
+        .background(LockScreenCardSurface())
     }
 }

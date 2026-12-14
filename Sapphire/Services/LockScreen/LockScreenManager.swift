@@ -13,7 +13,7 @@ import QuartzCore
 struct LockScreenConfiguration {
 
     // MARK: - General Layout
-    static let widgetSpacing: CGFloat = 24
+    static let widgetSpacing: CGFloat = 12
     static let backgroundPadding: CGFloat = 17
     static let backgroundStrokeWidth: CGFloat = 1.5
     static let backgroundStrokeBlur: CGFloat = 1
@@ -35,7 +35,7 @@ struct LockScreenConfiguration {
     static let infoWidgetFocusIconSize: CGFloat = 20
 
     // MARK: - Manager Positioning
-    static let spacingMainAboveMini: CGFloat = 24
+    static let spacingMainAboveMini: CGFloat = 12
     /// Gap between the bottom of the clock digits and the info widgets.
     static let spacingBelowClock: CGFloat = 22
     static let spacingMainBelowInfo: CGFloat = 20
@@ -60,7 +60,7 @@ struct LockScreenConfiguration {
 
     // MARK: - Vertical Insets
     private static let withoutAvatarInset: CGFloat = 130
-    private static let withAvatarInset: CGFloat = 200
+    private static let withAvatarInset: CGFloat = 250
     private static let withTextInset: CGFloat = 250
     private static let textMultiplier: CGFloat = 15
 
@@ -329,19 +329,20 @@ public class LockScreenManager {
             bottomY = screen.frame.minY + LockScreenConfiguration.getBottomInset()
         }
 
-        let contentHeight = lastMeasuredSizes[MAIN_ID]?.height ?? size.height
-        let available = mainWidgetTopLimit(on: screen) - bottomY
-        var scale: CGFloat = 1
-        if contentHeight > 0, available > 0, contentHeight > available {
-            scale = max(LockScreenConfiguration.minimumMainWidgetScale, available / contentHeight)
-        }
+        let contentHeight = max(1, size.height)
+        let topLimit = mainWidgetTopLimit(on: screen)
+        let available = max(0, topLimit - bottomY)
+        // Fit BOTH dimensions. Never force a minimum scale that overflows the
+        // login/avatar or clock exclusion zone.
+        let widthLimit = max(1, screen.frame.width - 48)
+        let scale = max(0.01, min(1, available / contentHeight, widthLimit / max(1, size.width)))
         if let model = contentScales[MAIN_ID], abs(model.value - scale) > 0.001 {
             model.value = scale
         }
 
         let width = size.width * scale
         let height = size.height * scale
-        return NSRect(x: screen.frame.midX - width / 2, y: bottomY, width: width, height: height)
+        return NSRect(x: screen.frame.midX - width / 2, y: min(bottomY, topLimit - height), width: width, height: height)
     }
 
     private func mainWidgetTopLimit(on screen: NSScreen) -> CGFloat {

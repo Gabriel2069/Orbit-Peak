@@ -2100,7 +2100,7 @@ class LiveActivityManager {
                 let view = AnyView(
                     CalendarNotificationView(
                         event: event,
-                        timeUntil: "in about 30 minutes"
+                        timeUntil: event.startDate.formatted(.relative(presentation: .named))
                     )
                 )
                 return (.calendar, .full(view: view, id: id), 60.0)
@@ -2136,7 +2136,7 @@ class LiveActivityManager {
                 let view = AnyView(
                     CalendarNotificationView(
                         event: event,
-                        timeUntil: "tomorrow"
+                        timeUntil: event.startDate.formatted(.relative(presentation: .named))
                     )
                 )
                 return (.calendar, .full(view: view, id: id), 60.0)
@@ -2180,7 +2180,7 @@ class LiveActivityManager {
             }
             let now = Date()
             let thirtyMinBefore = dueDate.addingTimeInterval(-30 * 60)
-            if now >= thirtyMinBefore && !notifiedReminderMilestones[reminderId]!
+            if dueDate > now && now >= thirtyMinBefore && !notifiedReminderMilestones[reminderId]!
                 .contains(.thirtyMinutes) {
                 notifiedReminderMilestones[reminderId]!.insert(.thirtyMinutes)
                 return (
@@ -2189,7 +2189,7 @@ class LiveActivityManager {
                         view: AnyView(
                             ReminderNotificationView(
                                 reminder: reminder,
-                                timeUntil: "in about 30 minutes"
+                                timeUntil: dueDate.formatted(.relative(presentation: .named))
                             )
                         ),
                         id: "\(reminderId)_30min"

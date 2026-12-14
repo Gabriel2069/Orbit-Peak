@@ -99,6 +99,12 @@ struct NotesPlayerView: View {
             leadingAction: { action(settings.settings.swipeActionSettings.notesLeading, for: $0) },
             trailingAction: { action(settings.settings.swipeActionSettings.notesTrailing, for: $0) }
         ) {
+            NotchCapsuleIconButton(systemName: "arrow.up.right.square", activeTint: .yellow) {
+                if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Notes") {
+                    NSWorkspace.shared.open(url)
+                }
+            }
+            .help("Open Apple Notes")
             NotchCapsuleIconButton(systemName: "square.and.pencil", activeTint: .yellow) {
                 let note = notesManager.addNote()
                 editorGate.editingNoteID = note.id

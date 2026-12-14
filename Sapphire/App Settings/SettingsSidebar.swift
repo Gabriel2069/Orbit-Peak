@@ -21,7 +21,7 @@ extension SettingsSection {
             .init(id: "general", title: String(localized: "General"), sections: [.general]),
             .init(id: "notch", title: String(localized: "Notch"), sections: [.appearance, .widgets, .liveActivities, .appActivities, .fileProgress, .lockScreen, .notifications, .hud]),
             .init(id: "widgetsAndContent", title: String(localized: "Widgets & Content"), sections: [.music, .weather, .calendar, .battery, .audio, .bluetooth, .fileShelf, .notes, .clipboard, .mirror, .caffeine]),
-            .init(id: "systemAndUtilities", title: String(localized: "System & Utilities"), sections: [.systemEnhance, .snapZones, .fractalWindows, .dockLayouts, .mediaOptimizer, .mouse, .devActivity, .emoji, .archives, .apps, .storage]),
+            .init(id: "systemAndUtilities", title: String(localized: "System & Utilities"), sections: [.snapZones, .devActivity, .apps]),
             .init(id: "about", title: "", sections: [.about])
         ]
     }

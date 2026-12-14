@@ -29,7 +29,7 @@ struct SettingsDetailView: View {
     var selectedSection: SettingsSection?
 
     private var isSelectedSectionLocked: Bool {
-        selectedSection?.isPremiumLocked ?? false
+        selectedSection == .apps ? false : (selectedSection?.isPremiumLocked ?? false)
     }
 
     var body: some View {
@@ -50,8 +50,8 @@ struct SettingsDetailView: View {
         case .overview: OverviewSettingsView()
         case .general: GeneralSettingsView()
         case .systemEnhance: SystemEnhanceSettingsView()
-        case .apps: AppsSettingsView()
-        case .storage: StorageSettingsView()
+        case .apps: PeakOrbitHubView()
+        case .storage: PeakOrbitHubView()
         case .widgets: WidgetsSettingsView()
         case .liveActivities: LiveActivitiesSettingsView()
         case .appActivities: AppActivitiesSettingsView()
@@ -73,7 +73,7 @@ struct SettingsDetailView: View {
         case .notes: NotesSettingsView()
         case .clipboard: ClipboardSettingsView()
         case .emoji: EmojiSettingsView()
-        case .mouse: MouseSettingsView()
+        case .mouse: PeakOrbitHubView()
         case .monitoring: MonitoringSettingsView()
         case .archives: ArchivesAndDMGInstallerSettingsView()
         case .mirror: MirrorSettingsView()
@@ -88,7 +88,7 @@ struct SettingsDetailView: View {
         case .intelligence: IntelligenceSettingsView()
         case .sports: SportsSettingsView()
         case .finance: FinanceSettingsView()
-        case .dockLayouts: DockLayoutsSettingsView()
+        case .dockLayouts: PeakOrbitHubView()
         case .fractalWindows: FractalWindowsSettingsView()
         case .mediaOptimizer: MediaOptimizerSettingsView()
         case .about: AboutSettingsView()
@@ -13959,5 +13959,82 @@ struct MusicWidgetVisibilityRow: View {
             .labelsHidden()
         }
         .padding()
+    }
+}
+
+
+// Explicit, local launch links. No companion is started in the background.
+private struct PeakOrbitHubView: View {
+    private struct Module: Identifiable {
+        let name: String
+        let icon: String
+        let description: String
+        let repo: String
+        var id: String { repo }
+    }
+    private let modules = [
+        Module(name: "Orbit Click", icon: "cursorarrow", description: "Mouse, gestures and pointer controls", repo: "Orbit-Click"),
+        Module(name: "Orbit Dock", icon: "dock.rectangle", description: "Dock and window previews", repo: "Orbit-Dock"),
+        Module(name: "Orbit Sleek", icon: "internaldrive", description: "Apps, storage and maintenance", repo: "Orbit-Sleek"),
+        Module(name: "Orbit Deck", icon: "iphone", description: "Device and desktop companion", repo: "Orbit-Deck"),
+        Module(name: "Orbit", icon: "circle.hexagongrid", description: "Personal workspace", repo: "Orbit")
+    ]
+
+    private func installedURL(_ module: Module) -> URL? {
+        let locations = [URL(fileURLWithPath: "/Applications", isDirectory: true),
+                         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true)]
+        return locations.map { $0.appendingPathComponent(module.name + ".app", isDirectory: true) }
+            .first { Bundle(url: $0)?.bundleIdentifier != nil }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Orbit").font(.largeTitle.bold())
+                Text("Your ecosystem, one place. Open the dedicated tool instead of duplicating its services.")
+                    .foregroundStyle(.secondary)
+                ForEach(modules) { module in
+                    let app = installedURL(module)
+                    HStack(spacing: 14) {
+                        Image(systemName: module.icon)
+                            .font(.system(size: 22, weight: .medium))
+                            .foregroundStyle(Color(red: 0.65, green: 0.79, blue: 0.96))
+                            .frame(width: 42, height: 42)
+                            .background(Color.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(module.name).font(.headline)
+                            Text(module.description).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 8)
+                        Button(app == nil ? "Get app" : "Open") {
+                            if let app { NSWorkspace.shared.open(app) }
+                            else if let url = URL(string: "https://github.com/Gabriel2069/" + module.repo + "/releases") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    .padding(14)
+                    .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
+                }
+                Text("Apple services").font(.title2.bold()).padding(.top, 10)
+                ForEach(["Calendar", "Reminders", "Notes", "Weather"], id: \.self) { name in
+                    Button {
+                        let identifiers = ["Calendar": "com.apple.iCal", "Reminders": "com.apple.reminders", "Notes": "com.apple.Notes", "Weather": "com.apple.weather"]
+                        if let id = identifiers[name], let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
+                            NSWorkspace.shared.open(url)
+                        }
+                    } label: {
+                        HStack {
+                            Text(name)
+                            Spacer()
+                            Image(systemName: "arrow.up.right")
+                        }.padding(10)
+                    }.buttonStyle(.plain)
+                }
+                Text("Apple Sports Live Activities can appear in the Mac menu bar through Apple's iPhone integration. Peak does not have access to its private score feed.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }.padding(25).frame(maxWidth: 700, alignment: .leading)
+        }
     }
 }

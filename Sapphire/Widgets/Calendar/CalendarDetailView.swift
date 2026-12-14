@@ -77,6 +77,21 @@ struct CalendarDetailView: View {
                     .padding(.bottom, 15)
             }
 
+            HStack(spacing: 14) {
+                Button("Open Calendar", systemImage: "calendar") {
+                    if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.iCal") { NSWorkspace.shared.open(url) }
+                }
+                Button("Open Reminders", systemImage: "checklist") {
+                    if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.reminders") { NSWorkspace.shared.open(url) }
+                }
+                Spacer(minLength: 0)
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 6)
+
             scheduleListView
                 .padding(.horizontal, 20)
                 .padding(.bottom, 15)
