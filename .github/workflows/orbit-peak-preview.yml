@@ -18,11 +18,12 @@ permissions:
 
 concurrency:
   group: orbit-peak-preview
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   compile:
-    runs-on: macos-15
+    # Standard public Apple Silicon runner; retain pinned Xcode 26.1.1.
+    runs-on: macos-26
     timeout-minutes: 45
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.1.1.app/Contents/Developer
@@ -30,6 +31,14 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - name: Verify build environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          test -x "$DEVELOPER_DIR/usr/bin/xcodebuild"
+          xcodebuild -version
+          df -h "$RUNNER_TEMP"
       - name: Prepare independent public app
         run: python3 script/peak_prepare_public.py
       - name: Render approved Crivo 06 native icon
