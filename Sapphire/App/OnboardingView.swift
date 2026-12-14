@@ -139,6 +139,21 @@ private struct PermissionsStepView: View {
 
             Spacer()
 
+            if !permissionsManager.areAllRequiredPermissionsGranted {
+                VStack(spacing: 8) {
+                    Button("Recheck Accessibility") {
+                        permissionsManager.refreshLightweightStatuses()
+                    }
+                    .buttonStyle(.bordered)
+                    Text("If access is already enabled, quit Orbit Peak, remove its old Accessibility entry, and add the copy in Applications again.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 40)
+                }
+                .padding(.bottom, 12)
+            }
+
             OnboardingButton(title: "Continue", action: onContinue)
                 .disabled(!permissionsManager.areAllRequiredPermissionsGranted)
                 .animation(.easeInOut, value: permissionsManager.areAllRequiredPermissionsGranted)

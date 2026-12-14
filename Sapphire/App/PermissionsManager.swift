@@ -163,8 +163,11 @@ class PermissionsManager: NSObject, ObservableObject, @MainActor CLLocationManag
     }
 
     private func checkAccessibilityStatus() {
-        let isTrusted = AccessibilityTrustMonitor.shared.isTrusted
+        // Use the live OS decision, not a cached observer state.
+        let isTrusted = AccessibilityPermission.isProcessTrusted
         assign(\.accessibilityStatus, isTrusted ? .granted : .notRequested)
+        // Synchronize event-tap registrations with the same system decision.
+        AccessibilityTrustMonitor.shared.refreshFromSystem()
     }
 
     private func checkFullDiskAccessStatus() {

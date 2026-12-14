@@ -160,6 +160,12 @@ final class AccessibilityTrustMonitor {
         }
     }
 
+    // Explicit recheck for the permission screen, even when macOS does not
+    // deliver the distributed accessibility-change notification.
+    func refreshFromSystem() {
+        refreshTrust()
+    }
+
     private func refreshTrust() {
         let trusted = AccessibilityPermission.isProcessTrusted
         guard trusted != Self.isCurrentlyTrusted() else { return }
