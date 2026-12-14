@@ -272,7 +272,7 @@ private enum UpdateMetadataError: LocalizedError {
         case .emptyCache: return String(localized: "No cached update information is available.")
         case .invalidMetadata: return String(localized: "The update information could not be verified.")
         case .noEligibleRelease: return String(localized: "No release is available for the selected channel.")
-        case .noEligibleAsset: return String(localized: "This release does not include a trusted Sapphire ZIP for this Mac.")
+        case .noEligibleAsset: return String(localized: "This release does not include a trusted Orbit Peak DMG for this Mac.")
         }
     }
 }
@@ -415,10 +415,10 @@ class UpdateChecker: NSObject, ObservableObject, @preconcurrency URLSessionDownl
                 && SapphireVersionOrdering.compare(persisted.version, currentAppVersion) != .orderedSame)
         guard stillRelevant,
               Self.isSafeReleaseAssetName(persisted.asset.name),
-              persisted.asset.name.lowercased().hasSuffix(".zip"),
-              persisted.asset.name.lowercased().contains("sapphire"),
+              persisted.asset.name.lowercased().hasSuffix(".dmg"),
+              persisted.asset.name.lowercased().contains("orbit-peak"),
               persisted.asset.size.map({ $0 > 0 && $0 <= Self.maximumDownloadBytes }) == true,
-              Self.isTrustedDownloadURL(persisted.asset.browserDownloadUrl) else {
+              Self.isPeakReleaseURL(persisted.asset.browserDownloadUrl) else {
             clearPersistedAvailableUpdate()
             return
         }
@@ -536,7 +536,7 @@ class UpdateChecker: NSObject, ObservableObject, @preconcurrency URLSessionDownl
     }
 
     private func fetchReleases(useConditionalRequest: Bool = true) async throws -> FetchedGitHubReleases {
-        guard let url = URL(string: "https://api.github.com/repos/cshariq/Sapphire/releases?per_page=50") else {
+        guard let url = URL(string: "https://api.github.com/repos/Gabriel2069/Orbit-Peak/releases?per_page=50") else {
             throw UpdateMetadataError.invalidResponse
         }
         var request = URLRequest(url: url)
@@ -634,9 +634,9 @@ class UpdateChecker: NSObject, ObservableObject, @preconcurrency URLSessionDownl
         let candidates = release.assets.filter { asset in
             let lower = asset.name.lowercased()
             return isSafeReleaseAssetName(asset.name)
-                && lower.hasSuffix(".zip")
-                && lower.contains("sapphire")
-                && isTrustedDownloadURL(asset.browserDownloadUrl)
+                && lower.hasSuffix(".dmg")
+                && lower.contains("orbit-peak")
+                && isPeakReleaseURL(asset.browserDownloadUrl)
                 && asset.size.map({ $0 > 0 && $0 <= maximumDownloadBytes }) == true
                 && isAssetNameCompatible(asset.name, with: architecture)
         }
@@ -697,7 +697,7 @@ class UpdateChecker: NSObject, ObservableObject, @preconcurrency URLSessionDownl
         var score = 0
         if name.contains("universal") { score += 30 }
         if name.contains(architecture) { score += 25 }
-        if name == "sapphire.zip" { score += 20 }
+        if name == "orbit-peak.dmg" { score += 20 }
         if asset.digest?.lowercased().hasPrefix("sha256:") == true { score += 10 }
         return score
     }
@@ -720,6 +720,11 @@ class UpdateChecker: NSObject, ObservableObject, @preconcurrency URLSessionDownl
                 userInfo: [NSLocalizedDescriptionKey: String(localized: "This update cannot run natively on this Mac.")]
             )
         }
+    }
+
+    nonisolated private static func isPeakReleaseURL(_ url: URL) -> Bool {
+        url.scheme == "https" && url.host?.lowercased() == "github.com"
+            && url.path.hasPrefix("/Gabriel2069/Orbit-Peak/releases/download/")
     }
 
     nonisolated private static func isTrustedDownloadURL(_ url: URL) -> Bool {
@@ -812,7 +817,7 @@ class UpdateChecker: NSObject, ObservableObject, @preconcurrency URLSessionDownl
         }
         releaseNotesVersion = targetVersion
         releaseNotes = nil
-        releaseNotesURL = URL(string: "https://github.com/cshariq/Sapphire/releases")
+        releaseNotesURL = URL(string: "https://github.com/Gabriel2069/Orbit-Peak/releases")
     }
 
     private static func normalizedNotes(_ body: String?) -> String? {
@@ -947,33 +952,19 @@ class UpdateChecker: NSObject, ObservableObject, @preconcurrency URLSessionDownl
     }
 
     private func downloadUpdate(asset: GitHubReleaseAsset, version: String) {
-        guard Self.isTrustedDownloadURL(asset.browserDownloadUrl),
+        guard Self.isPeakReleaseURL(asset.browserDownloadUrl),
               Self.isSafeReleaseAssetName(asset.name),
-              asset.name.lowercased().hasSuffix(".zip"),
-              asset.name.lowercased().contains("sapphire"),
+              asset.name.lowercased().hasSuffix(".dmg"),
+              asset.name.lowercased().contains("orbit-peak"),
               asset.size.map({ $0 > 0 && $0 <= Self.maximumDownloadBytes }) == true else {
-            applyStatus(.error(String(localized: "The release download did not pass Sapphire's security policy.")))
+            applyStatus(.error("Invalid Orbit Peak release."))
             return
         }
-
-        pendingDownloadAsset = asset
-        pendingDownloadVersion = version
-        downloadPolicyFailure = nil
-        downloadGeneration &+= 1
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.waitsForConnectivity = true
-        configuration.timeoutIntervalForRequest = 60
-        configuration.timeoutIntervalForResource = 30 * 60
-        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        let session = URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
-        downloadSession = session
-        var request = URLRequest(url: asset.browserDownloadUrl)
-        request.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
-        request.setValue("Sapphire/\(currentAppVersion)", forHTTPHeaderField: "User-Agent")
-        downloadTask = session.downloadTask(with: request)
-        downloadTask?.resume()
-
-        applyStatus(.downloading(progress: 0.0))
+        // The public preview is ad-hoc signed. Keep updates manual rather than
+        // weakening the original publisher validation or invoking its root helper.
+        if let releases = URL(string: "https://github.com/Gabriel2069/Orbit-Peak/releases") {
+            NSWorkspace.shared.open(releases)
+        }
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
