@@ -14,8 +14,8 @@ enum CodesignCheckError: Error {
 }
 
 struct CodesignCheck {
-    private static let sapphireSigningIdentifier = "com.cshariq.sapphire"
-    private static let helperSigningIdentifier = "com.shariq.sapphireHelper"
+    private static let sapphireSigningIdentifier = "io.github.gabriel2069.orbitpeak"
+    private static let helperSigningIdentifier = "io.github.gabriel2069.orbitpeak.helper"
 
     private static let adHocSignatureFlag: UInt32 = 0x0002
 

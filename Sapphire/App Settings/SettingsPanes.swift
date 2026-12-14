@@ -9479,6 +9479,9 @@ struct MusicSettingsView: View {
                         }
                         .labelsHidden()
                         .frame(width: 150)
+                        .onChange(of: settings.settings.defaultMusicPlayer) { _, player in
+                            if player == .deezer { settings.settings.mediaSource = .system }
+                        }
                     }
                     .padding()
                     Divider().padding(.leading, 20)

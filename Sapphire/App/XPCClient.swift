@@ -15,7 +15,7 @@ final class XPCClient {
     private var lastForcedReconnect = Date.distantPast
     private let forcedReconnectInterval: TimeInterval = 1
     // Peak must never contact Sapphire's privileged daemon.
-    private let machServiceName = "io.github.gabriel2069.orbitpeak.helper.disabled"
+    private let machServiceName = "io.github.gabriel2069.orbitpeak.helper"
 
     private init() {}
 
@@ -40,6 +40,11 @@ final class XPCClient {
     }
 
     func start(force: Bool = false) {
+        // Public ad-hoc releases do not contain or activate a privileged daemon.
+        // Never connect to an unrelated service with the same name.
+        let ownDaemon = Bundle.main.bundleURL
+            .appendingPathComponent("Contents/Library/LaunchDaemons/\(machServiceName).plist")
+        guard FileManager.default.fileExists(atPath: ownDaemon.path) else { return }
         var oldConnection: NSXPCConnection?
         var newConnection: NSXPCConnection?
 

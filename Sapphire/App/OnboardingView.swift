@@ -45,19 +45,13 @@ struct OnboardingView: View {
                     case .welcome:
                         WelcomeStepView(onGetStarted: { currentStep = .permissions })
                     case .permissions:
-                        PermissionsStepView(onContinue: { currentStep = .corePreferences })
+                        PermissionsStepView(onContinue: { currentStep = .musicChoice })
                     case .helperInstallation:
                         HelperInstallationStepView(onContinue: { currentStep = .privacyPolicy })
                     case .privacyPolicy:
                         PrivacyStepView(onContinue: { currentStep = .musicChoice })
                     case .musicChoice:
-                        MusicChoiceStepView(onNext: {
-                            if settings.settings.defaultMusicPlayer == .spotify {
-                                currentStep = .spotifySetup
-                            } else {
-                                currentStep = .batterySetup
-                            }
-                        })
+                        MusicChoiceStepView(onNext: { currentStep = .corePreferences })
                     case .spotifySetup:
                         SpotifySetupStepView(
                             onNext: { currentStep = .batterySetup },
@@ -375,6 +369,9 @@ private struct MusicChoiceStepView: View {
                 MusicServiceButton(title: "Tidal", icon: "sf:waveform", isSelected: selection == .tidal) {
                     selection = .tidal
                 }
+                MusicServiceButton(title: "Deezer", icon: "sf:waveform", isSelected: selection == .deezer) {
+                    selection = .deezer
+                }
                 MusicServiceButton(title: "YouTube Music", icon: "sf:play.rectangle.fill", isSelected: selection == .youtubeMusic) {
                     selection = .youtubeMusic
                 }
@@ -386,6 +383,7 @@ private struct MusicChoiceStepView: View {
             OnboardingButton(title: "onboarding.next", action: {
                 if let finalSelection = selection {
                     settings.settings.defaultMusicPlayer = finalSelection
+                    settings.settings.mediaSource = .system
                     onNext()
                 }
             })
@@ -393,7 +391,8 @@ private struct MusicChoiceStepView: View {
             .animation(.easeInOut, value: selection)
         }
         .onAppear {
-            selection = settings.settings.defaultMusicPlayer
+            selection = DefaultMusicPlayer.deezer.isAppInstalled && settings.settings.defaultMusicPlayer == .appleMusic
+                ? .deezer : settings.settings.defaultMusicPlayer
         }
     }
 }

@@ -160,7 +160,7 @@ fileprivate enum IOPMPrivate {
 
 class Helper: NSObject, HelperProtocol {
 
-    private let logger = Logger(subsystem: "com.shariq.sapphireHelper", category: "Helper")
+    private let logger = Logger(subsystem: "io.github.gabriel2069.orbitpeak.helper", category: "Helper")
     private let updateInstallLock = NSLock()
     var client: InstallationClient?
     private let smc: SMC?
@@ -841,8 +841,8 @@ class Helper: NSObject, HelperProtocol {
               !expectedVersion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               currentComponents.count == applicationsComponents.count + 1,
               currentComponents.prefix(applicationsComponents.count).elementsEqual(applicationsComponents),
-              Bundle(url: currentURL)?.bundleIdentifier == "com.cshariq.sapphire",
-              Bundle(url: newURL)?.bundleIdentifier == "com.cshariq.sapphire" else {
+              Bundle(url: currentURL)?.bundleIdentifier == "io.github.gabriel2069.orbitpeak",
+              Bundle(url: newURL)?.bundleIdentifier == "io.github.gabriel2069.orbitpeak" else {
             fail("Invalid app paths for the update.")
             return
         }
@@ -890,7 +890,7 @@ class Helper: NSObject, HelperProtocol {
         let isMonotonicUpgrade = marketingComparison == .orderedDescending
             || (marketingComparison == .orderedSame
                 && HelperSapphireVersionOrdering.compareBuild(stagedBuild, currentBuild) == .orderedDescending)
-        guard stagedBundle?.bundleIdentifier == "com.cshariq.sapphire",
+        guard stagedBundle?.bundleIdentifier == "io.github.gabriel2069.orbitpeak",
               stagedVersion == expectedVersion,
               isMonotonicUpgrade,
               SecStaticCodeCreateWithPath(stagingURL as CFURL, [], &stagedCode) == errSecSuccess,
@@ -921,8 +921,8 @@ class Helper: NSObject, HelperProtocol {
 
     private static let halPluginDirectory = "/Library/Audio/Plug-Ins/HAL"
     private static let micDriverName = "SapphireAudioDriver.driver"
-    private static let micRingDirectory = "/Library/Application Support/Sapphire"
-    private static let micRingPath = "/Library/Application Support/Sapphire/ContinuityMic.ring"
+    private static let micRingDirectory = "/Library/Application Support/Orbit Peak"
+    private static let micRingPath = "/Library/Application Support/Orbit Peak/ContinuityMic.ring"
     private static let micRingByteSize = 80 + 48000 * 2 * 1 * 4
 
     func installAudioDriver(driverBundlePath: String, reply: @escaping (Bool, String?) -> Void) {
@@ -1139,7 +1139,7 @@ class Helper: NSObject, HelperProtocol {
 
         let description: [String: Any] = [
             kAudioAggregateDeviceNameKey: "Sapphire Multi-Output",
-            kAudioAggregateDeviceUIDKey: "com.shariq.sapphire.multi-output-device",
+            kAudioAggregateDeviceUIDKey: "io.github.gabriel2069.orbitpeak.multi-output-device",
             kAudioAggregateDeviceSubDeviceListKey: subDeviceList,
             kAudioAggregateDeviceMasterSubDeviceKey: masterDeviceUID as CFString,
             kAudioAggregateDeviceIsStackedKey: 1
@@ -1448,9 +1448,9 @@ private struct SleepLogEntry: Codable {
 final class SleepBatteryMonitor {
     static let shared = SleepBatteryMonitor()
 
-    private let monitorID = "com.shariq.sapphireHelper.sleepmonitor" as CFString
+    private let monitorID = "io.github.gabriel2069.orbitpeak.helper.sleepmonitor" as CFString
     private let wakeEventType = "wake" as CFString
-    private let logger = Logger(subsystem: "com.shariq.sapphireHelper", category: "SleepBatteryMonitor")
+    private let logger = Logger(subsystem: "io.github.gabriel2069.orbitpeak.helper", category: "SleepBatteryMonitor")
 
     private weak var enforcementHelper: Helper?
 

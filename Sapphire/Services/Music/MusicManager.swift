@@ -1338,6 +1338,11 @@ class MusicManager {
     private func preferredSourceKey(restrictedTo candidates: [String]) -> String? {
         let pool = candidates.filter { $0 != phoneMediaSourceKey }
         guard !pool.isEmpty else { return candidates.first }
+        if settingsModel.current.mediaSource == .system,
+           let bundle = settingsModel.current.defaultMusicPlayer.bundleIdentifier,
+           let preferred = pool.first(where: { bundleID(fromSourceKey: $0) == bundle }) {
+            return preferred
+        }
         let preferredKey: String?
         switch settingsModel.current.mediaSource {
         case .system:

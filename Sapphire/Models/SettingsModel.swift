@@ -3986,7 +3986,7 @@ enum Day: String, Codable, CaseIterable, Identifiable {
 }
 
 enum DefaultMusicPlayer: String, Codable, CaseIterable, Identifiable {
-    case appleMusic, spotify, tidal, youtubeMusic
+    case appleMusic, spotify, tidal, youtubeMusic, deezer
     var id: String { self.rawValue }
     var displayName: String {
         switch self {
@@ -3994,6 +3994,7 @@ enum DefaultMusicPlayer: String, Codable, CaseIterable, Identifiable {
         case .spotify: String(localized: "Spotify")
         case .tidal: String(localized: "Tidal")
         case .youtubeMusic: String(localized: "YouTube Music")
+        case .deezer: "Deezer"
         }
     }
 
@@ -4003,6 +4004,7 @@ enum DefaultMusicPlayer: String, Codable, CaseIterable, Identifiable {
         case .spotify: "com.spotify.client"
         case .tidal: "com.tidal.desktop"
         case .youtubeMusic: nil
+        case .deezer: "com.deezer.deezer-desktop"
         }
     }
 
@@ -4012,6 +4014,7 @@ enum DefaultMusicPlayer: String, Codable, CaseIterable, Identifiable {
         case .spotify: nil
         case .tidal: URL(string: "https://tidal.com")
         case .youtubeMusic: URL(string: "https://music.youtube.com")
+        case .deezer: URL(string: "https://www.deezer.com/")
         }
     }
 

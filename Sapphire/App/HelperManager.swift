@@ -12,7 +12,7 @@ import SwiftUI
 import OSLog
 
 private let helperLogger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Sapphire", category: "HelperManager")
-private let sapphireHelperPlistName = "io.github.gabriel2069.orbitpeak.helper.disabled.plist"
+private let sapphireHelperPlistName = "io.github.gabriel2069.orbitpeak.helper.plist"
 
 // MARK: - Error codes
 
@@ -170,7 +170,7 @@ struct HelperStatusBanner: View {
 class HelperManager: ObservableObject {
     static let shared = HelperManager()
 
-    let helperToolIdentifier = "io.github.gabriel2069.orbitpeak.helper.disabled"
+    let helperToolIdentifier = "io.github.gabriel2069.orbitpeak.helper"
 
     @Published var status: SMAppService.Status = .notRegistered
     @Published var isRunning: Bool = false
