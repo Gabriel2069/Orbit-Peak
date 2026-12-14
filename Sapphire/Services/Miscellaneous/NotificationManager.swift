@@ -351,12 +351,17 @@ class NotificationManager: ObservableObject {
     private func advanceDisplay() {
         advanceWorkItem?.cancel()
         advanceWorkItem = nil
-        latestNotification = displayQueue.next()
+        var next = displayQueue.next()
+        while let candidate = next, candidate.verificationCode != nil,
+              Date().timeIntervalSince(candidate.date) >= 20 {
+            next = displayQueue.next()
+        }
+        latestNotification = next
         scheduleAdvanceIfNeeded()
     }
 
     private func scheduleAdvanceIfNeeded() {
-        guard advanceWorkItem == nil, !displayQueue.isEmpty else { return }
+        guard advanceWorkItem == nil, latestNotification != nil else { return }
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.advanceWorkItem = nil
@@ -423,7 +428,10 @@ class NotificationManager: ObservableObject {
 
     private func publish(_ notifications: [NotificationPayload]) {
         let settings = settingsModel.settings
-        let allowed = notifications.filter { Self.shouldShowNotification($0, settings: settings) }
+        let allowed = notifications.filter {
+            Self.shouldShowNotification($0, settings: settings)
+                && ($0.verificationCode == nil || Date().timeIntervalSince($0.date) < 20)
+        }
         guard !allowed.isEmpty else { return }
         for notification in allowed {
             if let code = notification.verificationCode {

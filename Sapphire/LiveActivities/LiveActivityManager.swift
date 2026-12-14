@@ -2456,8 +2456,9 @@ class LiveActivityManager {
         guard let notification = notificationManager.latestNotification else {
             return nil
         }
-        if notification.verificationCode != nil, settingsModel.current.otpLiveActivityEnabled {
-            return nil
+        if notification.verificationCode != nil {
+            guard !settingsModel.current.otpLiveActivityEnabled,
+                  Date().timeIntervalSince(notification.date) < 20 else { return nil }
         }
         if let until = dismissedNotifications[notification.id], until > Date() {
             return nil
