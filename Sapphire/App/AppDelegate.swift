@@ -868,7 +868,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         transitionToAgentApp()
 
         FanManager.resumeAfterSuspension()
-        HelperManager.shared.installIfNeeded()
 
         NotificationCenter.default.addObserver(self, selector: #selector(screenParametersChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         createNotchWindow()
@@ -957,7 +956,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             setupLaunchpad()
         }
 
-        scheduleHelperHealthCheck()
         scheduleSubscriptionValidationTimer()
     }
 

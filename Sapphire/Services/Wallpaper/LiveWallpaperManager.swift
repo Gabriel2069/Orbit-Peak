@@ -343,7 +343,6 @@ final class LiveWallpaperManager {
     }
 
     private static var isSessionLocked: Bool {
-        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
-        return session?["CGSSessionScreenIsLocked"] as? Bool ?? false
+        return PeakSessionState.isLocked
     }
 }

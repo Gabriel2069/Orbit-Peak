@@ -14,7 +14,8 @@ final class XPCClient {
     private var failureNotificationSent = false
     private var lastForcedReconnect = Date.distantPast
     private let forcedReconnectInterval: TimeInterval = 1
-    private let machServiceName = "com.shariq.sapphireHelper"
+    // Peak must never contact Sapphire's privileged daemon.
+    private let machServiceName = "io.github.gabriel2069.orbitpeak.helper.disabled"
 
     private init() {}
 

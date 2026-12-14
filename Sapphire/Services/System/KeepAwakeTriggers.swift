@@ -7,6 +7,7 @@
 
 import AppKit
 import CoreGraphics
+import Darwin
 import Foundation
 import IOKit.ps
 
@@ -275,7 +276,20 @@ final class KeepAwakeTriggerMonitor {
     }
 
     private static func isScreenLocked() -> Bool {
-        guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
-        return (session["CGSSessionScreenIsLocked"] as? Bool) ?? false
+        return PeakSessionState.isLocked
+    }
+}
+
+// Resolve the public CoreGraphics entry point through its system framework.
+// This avoids the conflicting Swift/C declaration emitted by this SDK/toolchain.
+enum PeakSessionState {
+    static var isLocked: Bool {
+        guard let framework = dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", RTLD_LAZY | RTLD_LOCAL) else { return false }
+        defer { dlclose(framework) }
+        guard let symbol = dlsym(framework, "CGSessionCopyCurrentDictionary") else { return false }
+        typealias CopySession = @convention(c) () -> Unmanaged<CFDictionary>?
+        let copySession = unsafeBitCast(symbol, to: CopySession.self)
+        guard let dictionary = copySession()?.takeRetainedValue() as? [String: Any] else { return false }
+        return dictionary["CGSSessionScreenIsLocked"] as? Bool ?? false
     }
 }
