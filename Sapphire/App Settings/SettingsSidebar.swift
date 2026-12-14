@@ -33,7 +33,10 @@ extension SettingsSection {
         return sidebarGroups.compactMap { group in
             let matches = group.sections.filter { section in
                 let haystacks = [section.label, section.shortDescription] + section.searchTokens + section.localizedSearchKeywords
-                return haystacks.contains { $0.localizedCaseInsensitiveContains(query) }
+                let terms = query.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+                return terms.allSatisfy { term in
+                    haystacks.contains { $0.range(of: term, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+                }
             }
             return matches.isEmpty ? nil : SettingsSidebarGroup(id: group.id, title: group.title, sections: matches)
         }
@@ -69,67 +72,83 @@ struct SettingsSidebarView: View {
         VStack(alignment: .leading, spacing: 0) {
             Spacer().frame(height: 32)
 
-            // MARK: 1. Search Settings (Top of Sidebar)
-            ClearableSearchField(placeholder: "Search settings", text: $searchText)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(PeakMidnightSurface(radius: 12))
-            .padding(.horizontal, 12)
-            .padding(.bottom, 12)
-
-            HStack(spacing: 12) {
+            HStack(spacing: 11) {
                 Image(nsImage: NSApp.applicationIconImage)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .frame(width: 42, height: 42)
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: "ORBIT")
                         .font(.system(size: 10, weight: .semibold)).tracking(2.4)
                     Text(verbatim: "Peak").font(.system(size: 23, weight: .semibold))
                 }
-                Spacer()
+                Spacer(minLength: 0)
             }
-            .padding(12)
+            .padding(.horizontal, 14)
+            .padding(.bottom, 16)
 
-            // MARK: 3. Settings Sections list
-            List(selection: Binding(
-                get: { selectedSection },
-                set: { value in
-                    selectedSection = value
-                    if value != nil {
-                        showAccountPane = false
-                    }
+            ClearableSearchField(placeholder: "Search settings", text: $searchText)
+                .font(.system(size: 13))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 9)
+                .background(PeakMidnightSurface(radius: 12))
+                .padding(.horizontal, 12)
+                .padding(.bottom, 12)
+                .onSubmit {
+                    if let first = filteredGroups.first?.sections.first { navigate(first) }
                 }
-            )) {
-                ForEach(filteredGroups) { group in
-                    Section {
-                        ForEach(group.sections) { section in
-                            SidebarRowView(
-                                section: section,
-                                isPremiumLocked: lockedSections.contains(section),
-                                isSelected: selectedSection == section,
-                                navigationSelection: navigationSelection
-                            )
-                            .tag(section)
-                            .listRowInsets(EdgeInsets(top: 1, leading: 7, bottom: 1, trailing: 7))
-                            .listRowBackground(Color.clear)
+
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 4) {
+                        ForEach(filteredGroups) { group in
+                            if !group.title.isEmpty {
+                                Text(verbatim: group.title.uppercased())
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .tracking(1.2)
+                                    .foregroundStyle(.secondary)
+                                    .padding(.leading, 9)
+                                    .padding(.top, 10)
+                                    .padding(.bottom, 3)
+                            }
+                            ForEach(group.sections) { section in
+                                Button { navigate(section) } label: {
+                                    SidebarRowView(
+                                        section: section,
+                                        isPremiumLocked: lockedSections.contains(section),
+                                        isSelected: selectedSection == section,
+                                        navigationSelection: navigationSelection
+                                    )
+                                }
+                                .buttonStyle(PeakMidnightButtonStyle(radius: 12))
+                                .accessibilityAddTraits(selectedSection == section ? .isSelected : [])
+                                .help(section.shortDescription)
+                                .id(section)
+                            }
                         }
-                    } header: {
-                        Text(verbatim: group.title)
-                            .font(.system(size: 10, weight: .semibold))
-                            .tracking(1.2)
-                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.bottom, 10)
+                    .animation(reduceMotion ? nil : PeakMidnightMotion.selection, value: selectedSection)
+                }
+                .scrollIndicators(.hidden)
+                .onChange(of: selectedSection) { _, section in
+                    if let section, searchText.isEmpty {
+                        // Scroll only on deliberate navigation, never on data refresh.
+                        withAnimation(reduceMotion ? nil : PeakMidnightMotion.page) {
+                            proxy.scrollTo(section, anchor: nil)
+                        }
                     }
                 }
             }
-            .listStyle(.sidebar).scrollContentBackground(.hidden)
-            .animation(reduceMotion ? nil : PeakMidnightMotion.selection, value: selectedSection)
             .frame(maxHeight: .infinity, alignment: .top)
             .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("SapphireSelectSection"))) { notification in
                 if let sectionName = notification.object as? String,
                    let section = SettingsSection(rawValue: sectionName) {
-                    self.selectedSection = section
-                    self.showAccountPane = false
+                    if !filteredGroups.contains(where: { $0.sections.contains(section) }) {
+                        searchText = ""
+                    }
+                    navigate(section)
                 }
             }
 
@@ -173,6 +192,12 @@ struct SettingsSidebarView: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 12)
         }
+    }
+
+    private func navigate(_ section: SettingsSection) {
+        guard selectedSection != section else { return }
+        selectedSection = section
+        showAccountPane = false
     }
 }
 
@@ -282,6 +307,6 @@ fileprivate struct SidebarRowView: View {
                     .matchedGeometryEffect(id: "peak-navigation", in: navigationSelection)
             }
         }
-        .modifier(PeakMidnightHover(radius: 12))
+        .contentShape(Rectangle())
     }
 }

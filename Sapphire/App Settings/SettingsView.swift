@@ -38,15 +38,18 @@ struct SettingsView: View {
                     .padding(.leading, 12)
                     .padding(.vertical, 12)
 
-                SettingsDetailView(selectedSection: selectedSection ?? .general)
-                    .id(selectedSection ?? .general)
-                    .transition(reduceMotion ? .identity : .asymmetric(
-                        insertion: .opacity.combined(with: .offset(x: 0, y: 7)),
-                        removal: .opacity))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.top, 30)
-                    .padding(.trailing, 8)
-                    .animation(reduceMotion ? nil : PeakMidnightMotion.page, value: selectedSection)
+                ZStack(alignment: .topLeading) {
+                    SettingsDetailView(selectedSection: selectedSection ?? .general)
+                        .id(selectedSection ?? .general)
+                        .transition(reduceMotion ? .identity : .asymmetric(
+                            insertion: .opacity.combined(with: .offset(x: 0, y: 7)),
+                            removal: .opacity))
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.top, 30)
+                .padding(.trailing, 8)
+                .clipped()
+                .animation(reduceMotion ? nil : PeakMidnightMotion.page, value: selectedSection)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -344,9 +347,9 @@ struct PeakMidnightModuleIcon: View {
 }
 
 struct PeakMidnightQuickLinks: View {
-    private let destinations: [SettingsSection] = [.widgets, .music, .calendar, .apps]
+    private let destinations: [SettingsSection] = [.widgets, .music, .calendar, .notes, .battery, .apps]
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: 10, alignment: .topLeading)], spacing: 10) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 10, alignment: .topLeading)], spacing: 10) {
             ForEach(destinations) { section in
                 Button { SettingsNavigation.open(section) } label: {
                     VStack(alignment: .leading, spacing: 8) {
@@ -373,5 +376,27 @@ struct PeakMidnightQuickLinks: View {
                 .help(section.shortDescription)
             }
         }
+    }
+}
+
+
+// Common explicit action style for settings, not for notch or background HUD.
+struct PeakMidnightActionStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    var prominent = false
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(prominent && enabled ? PeakMidnightPalette.structure : Color.primary)
+            .padding(.horizontal, 13).padding(.vertical, 8)
+            .background {
+                if prominent && enabled {
+                    Capsule().fill(PeakMidnightPalette.glacier)
+                } else {
+                    PeakMidnightSurface(radius: 18)
+                }
+            }
+            .opacity(enabled ? 1 : 0.5)
+            .modifier(PeakMidnightHover(radius: 18, pressed: configuration.isPressed, prominent: prominent))
     }
 }

@@ -2204,14 +2204,17 @@ struct FileShelfSettingsView: View {
 }
 
 struct NotesSettingsView: View {
+    @Environment(\.peakMidnightSettings) private var midnight
     @EditingSettings var settings: SettingsEditingSession
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
-                Text("Notes")
-                    .font(.largeTitle.bold())
-                    .padding(.bottom)
+                PeakMidnightPageHeading(section: .notes, title: "Notes")
+                if midnight {
+                    PeakMidnightModuleHero(section: .notes)
+                    PeakQuickNotesSettingsView()
+                }
 
                 VStack(alignment: .leading, spacing: 0) {
                     ToggleRow(
@@ -7013,20 +7016,18 @@ struct LidAngleCaffeineSettingsView: View {
 }
 
 struct BatterySettingsView: View {
+    @Environment(\.peakMidnightSettings) private var midnight
     @State private var selectedTab: String = "Statistics"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading) {
-                Text("Battery").font(.largeTitle.bold()).padding(.bottom, 10)
-
-
+                PeakMidnightPageHeading(section: .battery, title: "Battery")
             }
-            .padding(.horizontal, 25).padding(.top, 25)
-
-            Spacer()
+            .padding(.horizontal, 25).padding(.top, 25).padding(.bottom, 14)
 
             ModernBatteryStatsView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .animation(.easeInOut(duration: 0.2), value: selectedTab)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -7463,7 +7464,11 @@ struct ModernBatteryStatsView: View {
     @ObservedObject private var debugMode = DebugMode.shared
     @State private var selectedTimeRange: TimeRange = .last24Hours
 
-    private let mainGridLayout = [GridItem(.flexible(), spacing: 20), GridItem(.flexible(), spacing: 20)]
+    @Environment(\.peakMidnightSettings) private var midnight
+    private var mainGridLayout: [GridItem] {
+        midnight ? [GridItem(.adaptive(minimum: 260), spacing: 14)] :
+            [GridItem(.flexible(), spacing: 20), GridItem(.flexible(), spacing: 20)]
+    }
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -10041,7 +10046,10 @@ struct CalendarSettingsView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
                 PeakMidnightPageHeading(section: .calendar, title: "Calendar & Reminders")
-                if midnight { PeakMidnightModuleHero(section: .calendar) }
+                if midnight {
+                    PeakMidnightModuleHero(section: .calendar)
+                    PeakAgendaActionsView()
+                }
 
                 VStack(alignment: .leading, spacing: 0) {
                     ToggleRow(
@@ -11274,6 +11282,30 @@ struct AboutSettingsView: View {
     private var sapphireUpdatesPane: some View {
         VStack(alignment: .leading, spacing: 18) {
             ModernUpdateStatusView(updateChecker: updateChecker)
+
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Last check")
+                    Spacer()
+                    if let date = updateChecker.lastSuccessfulCheckAt {
+                        Text(date.formatted(date: .abbreviated, time: .shortened))
+                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    } else {
+                        Text("Unknown").foregroundStyle(.secondary)
+                    }
+                }
+                if let date = updateChecker.nextScheduledCheckAt,
+                   settingsModel.settings.automaticUpdateChecksEnabled {
+                    HStack {
+                        Text("Next check")
+                        Spacer()
+                        Text(date.formatted(date: .abbreviated, time: .shortened))
+                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .padding(17)
+            .background(PeakMidnightSurface(radius: 19))
 
             if let error = updateChecker.lastCheckError {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
@@ -13988,6 +14020,10 @@ struct MusicWidgetVisibilityRow: View {
 // Explicit, local launch links. No companion is started in the background.
 private struct PeakOrbitHubView: View {
     @AppStorage("OrbitPeak.lockScreenPrivateAgenda") private var privateAgenda = false
+    @State private var moduleQuery = ""
+    @State private var moduleURLs: [String: URL] = [:]
+    @State private var moduleRunning: Set<String> = []
+    @State private var refreshedAt: Date?
     private struct Module: Identifiable {
         let name: String
         let icon: String
@@ -14010,41 +14046,101 @@ private struct PeakOrbitHubView: View {
             .first { Bundle(url: $0)?.bundleIdentifier != nil }
     }
 
+    private var filteredModules: [Module] {
+        let query = moduleQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        return modules.filter { query.isEmpty || ($0.name + " " + $0.description).localizedCaseInsensitiveContains(query) }
+    }
+
+    private func refreshModules() {
+        var urls: [String: URL] = [:]
+        var running: Set<String> = []
+        for module in modules {
+            guard let url = installedURL(module) else { continue }
+            urls[module.id] = url
+            if let id = Bundle(url: url)?.bundleIdentifier,
+               !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty {
+                running.insert(module.id)
+            }
+        }
+        moduleURLs = urls
+        moduleRunning = running
+        refreshedAt = Date()
+    }
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Orbit").font(.largeTitle.bold())
-                Text("Your ecosystem, one place. Open the dedicated tool instead of duplicating its services.")
-                    .foregroundStyle(.secondary)
-                ForEach(modules) { module in
-                    let app = installedURL(module)
+            VStack(alignment: .leading, spacing: 18) {
+                PeakMidnightPageHeading(section: .apps, title: "Orbit")
+                VStack(alignment: .leading, spacing: 14) {
                     HStack(spacing: 14) {
-                        Image(systemName: module.icon)
-                            .font(.system(size: 22, weight: .medium))
-                            .foregroundStyle(Color(red: 0.65, green: 0.79, blue: 0.96))
-                            .frame(width: 42, height: 42)
-                            .background(Color.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                        PeakMidnightModuleIcon(symbol: "circle.hexagongrid", size: 58)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("Orbit Hub").font(.system(size: 23, weight: .semibold))
+                            Text(verbatim: "\(moduleURLs.count) / \(modules.count) instalados · \(moduleRunning.count) ativos")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                        Button { refreshModules() } label: {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        .buttonStyle(PeakMidnightActionStyle())
+                        .help("Refresh")
+                    }
+                    ClearableSearchField(placeholder: "Search", text: $moduleQuery)
+                        .padding(10)
+                        .background(PeakMidnightSurface(radius: 12))
+                    if let refreshedAt {
+                        Text(refreshedAt.formatted(date: .omitted, time: .shortened))
+                            .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(20)
+                .background(PeakMidnightSurface(radius: 24, material: true))
+
+                if filteredModules.isEmpty {
+                    Text("No matching apps").font(.caption).foregroundStyle(.secondary)
+                }
+                ForEach(filteredModules) { module in
+                    let app = moduleURLs[module.id]
+                    let running = moduleRunning.contains(module.id)
+                    HStack(alignment: .center, spacing: 12) {
+                        PeakMidnightModuleIcon(symbol: module.icon, size: 42)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(module.name).font(.headline)
                             Text(module.description).font(.caption).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                             if let app, let bundle = Bundle(url: app) {
                                 let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-                                let running = bundle.bundleIdentifier.map { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty } ?? false
-                                Text((running ? String(localized: "Running") : String(localized: "Installed")) + (version.isEmpty ? "" : " · " + version))
+                                Label((running ? String(localized: "Running") : String(localized: "Installed")) +
+                                      (version.isEmpty ? "" : " · " + version),
+                                      systemImage: running ? "checkmark.circle.fill" : "checkmark.circle")
                                     .font(.caption2).foregroundStyle(running ? Color.green : Color.secondary)
+                            } else {
+                                Text("Not installed").font(.caption2).foregroundStyle(.secondary)
                             }
                         }
-                        Spacer(minLength: 8)
-                        Button(app == nil ? "Get app" : "Open") {
-                            if let app { NSWorkspace.shared.open(app) }
-                            else if let url = URL(string: "https://github.com/Gabriel2069/" + module.repo + "/releases") {
-                                NSWorkspace.shared.open(url)
+                        Spacer(minLength: 0)
+                        VStack(alignment: .trailing, spacing: 7) {
+                            Button(app == nil ? "Get app" : "Open") {
+                                if let app { NSWorkspace.shared.open(app) }
+                                else if let url = URL(string: "https://github.com/Gabriel2069/" + module.repo + "/releases") {
+                                    NSWorkspace.shared.open(url)
+                                }
+                            }
+                            .buttonStyle(PeakMidnightActionStyle(prominent: app != nil))
+                            if let app {
+                                Button {
+                                    NSWorkspace.shared.activateFileViewerSelecting([app])
+                                } label: {
+                                    Image(systemName: "folder")
+                                }
+                                .buttonStyle(PeakMidnightActionStyle())
+                                .help("Show in Finder")
                             }
                         }
-                        .buttonStyle(.bordered)
                     }
                     .padding(14)
-                    .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
+                    .background(PeakMidnightSurface(radius: 19))
                 }
                 Text("Apple services").font(.title2.bold()).padding(.top, 10)
                 PeakAgendaActionsView()
@@ -14067,7 +14163,12 @@ private struct PeakOrbitHubView: View {
                 }
                 Text("Apple Sports Live Activities can appear in the Mac menu bar through Apple's iPhone integration. Peak does not have access to its private score feed.")
                     .font(.caption).foregroundStyle(.secondary)
-            }.padding(25).frame(maxWidth: 700, alignment: .leading)
+            }.padding(25).frame(maxWidth: 860, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+        }
+        .onAppear { refreshModules() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refreshModules()
         }
     }
 }
@@ -14085,7 +14186,16 @@ private struct PeakAgendaActionsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Quick agenda").font(.headline)
+            HStack {
+                PeakMidnightModuleIcon(symbol: "calendar.badge.clock", size: 34)
+                Text("Quick agenda").font(.headline)
+                Spacer()
+                Button { calendar.refreshUpcomingAgenda() } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .buttonStyle(PeakMidnightActionStyle())
+                .help("Refresh")
+            }
             Picker("Type", selection: $isReminder) {
                 Text("Event").tag(false)
                 Text("Reminder").tag(true)
@@ -14113,9 +14223,141 @@ private struct PeakAgendaActionsView: View {
                 .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (!isReminder && end <= start))
             }
             if !status.isEmpty { Text(status).font(.caption).foregroundStyle(failed ? Color.orange : Color.green) }
+            if !calendar.upcomingEvents.isEmpty || !calendar.upcomingReminders.isEmpty {
+                Divider()
+                Text("Upcoming").font(.headline)
+                ForEach(Array(calendar.upcomingEvents.prefix(4)), id: \.calendarItemIdentifier) { event in
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "calendar").foregroundStyle(PeakMidnightPalette.glacier)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(event.title ?? "").font(.subheadline.weight(.medium))
+                            if let date = event.startDate {
+                                Text(date.formatted(date: .abbreviated, time: .shortened))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
+                ForEach(Array(calendar.upcomingReminders.prefix(4)), id: \.calendarItemIdentifier) { reminder in
+                    HStack(spacing: 10) {
+                        Image(systemName: "checklist").foregroundStyle(PeakMidnightPalette.glacier)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(reminder.title ?? "").font(.subheadline.weight(.medium))
+                            if let date = reminder.dueDateComponents?.date {
+                                Text(date.formatted(date: .abbreviated, time: .shortened))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                        Button {
+                            do {
+                                try calendar.completeReminder(id: reminder.calendarItemIdentifier)
+                                status = String(localized: "Reminder completed")
+                                failed = false
+                            } catch {
+                                status = error.localizedDescription
+                                failed = true
+                            }
+                        } label: {
+                            Image(systemName: "checkmark")
+                        }
+                        .buttonStyle(PeakMidnightActionStyle())
+                        .accessibilityLabel("Complete reminder")
+                    }
+                }
+            }
         }
-        .padding(14)
-        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
+        .padding(17)
+        .background(PeakMidnightSurface(radius: 19))
+        .onAppear { calendar.refreshUpcomingAgenda() }
+    }
+}
+
+// Local notes use the existing note store; ShareLink lets the user explicitly
+// choose Notes or another installed share destination. No Apple Notes database access.
+private struct PeakQuickNotesSettingsView: View {
+    @ObservedObject private var notes = NotesManager.shared
+    @State private var title = ""
+    @State private var bodyText = ""
+    @State private var query = ""
+    private var visibleNotes: [QuickNote] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return notes.notes.filter {
+            q.isEmpty || ($0.title + " " + $0.body).localizedCaseInsensitiveContains(q)
+        }.sorted { $0.updatedAt > $1.updatedAt }
+    }
+    private var canSave: Bool {
+        !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+        !bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                PeakMidnightModuleIcon(symbol: "note.text", size: 34)
+                Text("Quick notes").font(.headline)
+                Spacer()
+                if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Notes") {
+                    Button("Apple Notes") { NSWorkspace.shared.open(url) }
+                        .buttonStyle(PeakMidnightActionStyle())
+                }
+            }
+            TextField("Title", text: $title)
+                .textFieldStyle(.roundedBorder)
+            TextEditor(text: $bodyText)
+                .font(.system(size: 13))
+                .scrollContentBackground(.hidden)
+                .frame(minHeight: 76, maxHeight: 110)
+                .padding(8)
+                .background(PeakMidnightSurface(radius: 12))
+                .accessibilityLabel("Note text")
+            HStack {
+                Text("Saved locally in Orbit Peak").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                ShareLink(item: title + "\n" + bodyText) {
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .buttonStyle(PeakMidnightActionStyle())
+                .disabled(!canSave)
+                Button("Save") {
+                    notes.addNote(title: title, body: bodyText)
+                    title = ""; bodyText = ""
+                }
+                .buttonStyle(PeakMidnightActionStyle(prominent: true))
+                .disabled(!canSave)
+            }
+            Divider()
+            ClearableSearchField(placeholder: "Search", text: $query)
+                .padding(9).background(PeakMidnightSurface(radius: 12))
+            if visibleNotes.isEmpty {
+                Text("No notes").font(.caption).foregroundStyle(.secondary)
+            }
+            ForEach(Array(visibleNotes.prefix(12))) { note in
+                HStack(alignment: .center, spacing: 8) {
+                    Button {
+                        notes.toggleNoteDone(id: note.id)
+                    } label: {
+                        Image(systemName: note.isDone ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(note.isDone ? Color.green : PeakMidnightPalette.glacier)
+                    }
+                    .buttonStyle(PeakMidnightActionStyle())
+                    .accessibilityLabel(note.isDone ? "Mark incomplete" : "Mark complete")
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(note.title.isEmpty ? String(localized: "Notes") : note.title)
+                            .font(.subheadline.weight(.medium))
+                            .strikethrough(note.isDone)
+                        Text(note.body).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                    Spacer(minLength: 0)
+                    ShareLink(item: note.title + "\n" + note.body) {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                    .buttonStyle(PeakMidnightActionStyle())
+                }
+            }
+        }
+        .padding(17)
+        .background(PeakMidnightSurface(radius: 19))
     }
 }
 
