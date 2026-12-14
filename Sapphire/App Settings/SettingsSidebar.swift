@@ -46,6 +46,7 @@ struct SettingsSidebarView: View {
     let onQuit: () -> Void
     @ObservedObject private var subscriptionManager = SubscriptionManager.shared
     @State private var searchText = ""
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var filteredGroups: [SettingsSidebarGroup] {
         SettingsSection.sidebarGroups(matching: searchText)
@@ -65,14 +66,13 @@ struct SettingsSidebarView: View {
         let filteredGroups = filteredGroups
 
         VStack(alignment: .leading, spacing: 0) {
-            Spacer().frame(height: 45)
+            Spacer().frame(height: 32)
 
             // MARK: 1. Search Settings (Top of Sidebar)
             ClearableSearchField(placeholder: "Search settings", text: $searchText)
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .background(Color.white.opacity(0.06))
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(PeakMidnightSurface(radius: 12))
             .padding(.horizontal, 12)
             .padding(.bottom, 12)
 
@@ -82,8 +82,11 @@ struct SettingsSidebarView: View {
                     .aspectRatio(contentMode: .fit)
                     .frame(width: 42, height: 42)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Orbit Peak").font(.headline)
-                    Text("Local edition").font(.caption).foregroundStyle(.secondary)
+                    Text("Orbit Peak").font(.system(size: 17, weight: .semibold))
+                    Text("Orbit Midnight")
+                        .font(.system(size: 10, weight: .semibold))
+                        .tracking(1.1)
+                        .foregroundStyle(PeakMidnightPalette.glacier)
                 }
                 Spacer()
             }
@@ -104,13 +107,17 @@ struct SettingsSidebarView: View {
                         ForEach(group.sections) { section in
                             SidebarRowView(
                                 section: section,
-                                isPremiumLocked: lockedSections.contains(section)
+                                isPremiumLocked: lockedSections.contains(section),
+                                isSelected: selectedSection == section
                             )
                             .tag(section)
+                            .listRowInsets(EdgeInsets(top: 1, leading: 7, bottom: 1, trailing: 7))
+                            .listRowBackground(Color.clear)
                         }
                     } header: {
                         Text(verbatim: group.title)
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.system(size: 10, weight: .semibold))
+                            .tracking(0.6)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -120,7 +127,7 @@ struct SettingsSidebarView: View {
             .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("SapphireSelectSection"))) { notification in
                 if let sectionName = notification.object as? String,
                    let section = SettingsSection(rawValue: sectionName) {
-                    withAnimation(.easeInOut(duration: 0.15)) {
+                    withAnimation(reduceMotion ? nil : PeakMidnightMotion.page) {
                         self.selectedSection = section
                         self.showAccountPane = false
                     }
@@ -152,8 +159,20 @@ struct SettingsSidebarView: View {
                 .padding(.vertical, 3)
                 .padding(.leading, 12)
             }
-            .buttonStyle(.plain)
-            .padding(.bottom, 15)
+            .buttonStyle(PeakMidnightButtonStyle())
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
+
+            HStack {
+                Circle().fill(PeakMidnightPalette.glacier).frame(width: 5, height: 5)
+                Text("Orbit Midnight").font(.system(size: 10, weight: .medium))
+                Spacer()
+                Text(verbatim: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+                    .font(.system(size: 10, design: .monospaced))
+            }
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 12)
         }
     }
 }
@@ -226,11 +245,24 @@ struct TrafficLightButtonStyle: ButtonStyle {
 fileprivate struct SidebarRowView: View {
     let section: SettingsSection
     let isPremiumLocked: Bool
+    let isSelected: Bool
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: section.systemImage).font(.system(size: 11, weight: .bold)).foregroundStyle(.white).frame(width: 22, height: 22).background(LinearGradient(colors: section.iconGradientColors, startPoint: .topLeading, endPoint: .bottomTrailing).opacity(0.8)).clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-            Text(verbatim: section.label).font(.system(size: 13, weight: .medium)).foregroundStyle(.white)
+        HStack(spacing: 8) {
+            Capsule()
+                .fill(PeakMidnightPalette.glacier)
+                .frame(width: 3, height: 17)
+                .opacity(isSelected ? 1 : 0)
+                .accessibilityHidden(true)
+            Image(systemName: section.systemImage)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(PeakMidnightPalette.glacier)
+                .frame(width: 27, height: 27)
+                .background(PeakMidnightSurface(radius: 8, selected: isSelected))
+            Text(verbatim: section.label)
+                .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                .foregroundStyle(.primary)
+                .lineLimit(2)
             if section.isBeta {
                 Text("BETA")
                     .font(.system(size: 8, weight: .bold))
@@ -245,6 +277,12 @@ fileprivate struct SidebarRowView: View {
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.secondary)
             }
-        }.padding(.vertical, 5)
+        }
+        .padding(.vertical, 3)
+        .padding(.horizontal, 5)
+        .background {
+            if isSelected { PeakMidnightSurface(radius: 12, selected: true) }
+        }
+        .modifier(PeakMidnightHover(radius: 12))
     }
 }

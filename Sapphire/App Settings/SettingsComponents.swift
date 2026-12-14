@@ -92,6 +92,7 @@ struct SettingsRowLabel: View {
 }
 
 struct SettingsIconBadge: View {
+    @Environment(\.peakMidnightSettings) private var midnight
     let systemImage: String
     let color: Color
 
@@ -100,8 +101,15 @@ struct SettingsIconBadge: View {
             .font(.system(size: 18, weight: .medium))
             .foregroundColor(color)
             .frame(width: 36, height: 36)
-            .background(color.opacity(0.15))
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .background {
+                if midnight {
+                    PeakMidnightSurface(radius: 10)
+                    RoundedRectangle(cornerRadius: 10).fill(color.opacity(0.11))
+                } else {
+                    RoundedRectangle(cornerRadius: 8).fill(color.opacity(0.15))
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: midnight ? 10 : 8, style: .continuous))
     }
 }
 
@@ -858,19 +866,27 @@ struct DeferredValueEditor<Content: View>: View {
 }
 
 struct SettingsContainerModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .roundedCard(fill: Color.black.opacity(0.15), cornerRadius: 24, stroke: Color.white.opacity(0.1))
+    @Environment(\.peakMidnightSettings) private var midnight
+    @ViewBuilder func body(content: Content) -> some View {
+        if midnight {
+            content
+                .background(PeakMidnightSurface(radius: 19))
+                .clipShape(RoundedRectangle(cornerRadius: 19, style: .continuous))
+        } else {
+            content
+                .roundedCard(fill: Color.black.opacity(0.15), cornerRadius: 24, stroke: Color.white.opacity(0.1))
+        }
     }
 }
 
 struct SettingsSectionHeader: View {
+    @Environment(\.peakMidnightSettings) private var midnight
     let title: LocalizedStringKey
     var description: LocalizedStringKey? = nil
 
     var body: some View {
         Text(title)
-            .font(.headline)
+            .font(midnight ? .system(size: 15, weight: .semibold) : .headline)
             .padding([.top, .horizontal])
             .frame(maxWidth: .infinity, alignment: .leading)
         if let description {
@@ -879,6 +895,15 @@ struct SettingsSectionHeader: View {
                 .foregroundColor(.secondary)
                 .padding(.horizontal)
                 .padding(.bottom, 5)
+        }
+        if midnight {
+            Rectangle()
+                .fill(LinearGradient(colors: [PeakMidnightPalette.glacier.opacity(0.27), .clear],
+                                     startPoint: .leading, endPoint: .trailing))
+                .frame(height: 1)
+                .padding(.horizontal)
+                .padding(.top, 9)
+                .accessibilityHidden(true)
         }
     }
 }
