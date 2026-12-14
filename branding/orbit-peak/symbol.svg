@@ -1,8 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="132" height="132" viewBox="0 0 132 132">
-  <title>Orbit Peak</title>
-  <g transform="translate(10 3)" fill="none" stroke="currentColor" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M25 67 V34 L56 9 L87 34 V44 M87 73 V94 L56 116 L25 94 V92"/>
-    <path d="M25 34 L56 51 L87 34 M56 51 V59 M56 87 V116"/>
-    <path d="M12 64 C5 72 8 79 19 80 C41 83 81 65 98 50 C105 44 106 38 100 35"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><title>Orbit Peak · symbol-mono</title><g transform="scale(.7575757576) translate(10 3)" fill="none" stroke="currentColor" stroke-width="15.84" stroke-linecap="round" stroke-linejoin="round"><path d="M25 53 V34 L56 9 L87 34 M87 82 V94 L56 116 L25 94"/><path d="M25 34 L56 51 L87 34 M56 91 V116"/><path d="M9 58 C0 72 11 81 29 77 C55 71 82 64 101 49 Q106 44 104 38" stroke-width="10.56"/></g></svg>
