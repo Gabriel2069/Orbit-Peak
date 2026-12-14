@@ -8,6 +8,7 @@
 import SwiftUI
 
 struct AppActivitiesSettingsView: View {
+    @Environment(\.peakMidnightSettings) private var midnight
     @EditingSettings var settings: SettingsEditingSession
     @ObservedObject private var monitor = AppActivityMonitor.shared
 
@@ -24,7 +25,8 @@ struct AppActivitiesSettingsView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
-                Text("App Activities (Beta)").font(.largeTitle.bold()).padding(.bottom)
+                PeakMidnightPageHeading(section: .appActivities, title: "App Activities (Beta)")
+                if midnight { PeakMidnightModuleHero(section: .appActivities) }
 
                 VStack(alignment: .leading, spacing: 0) {
                     ToggleRow(

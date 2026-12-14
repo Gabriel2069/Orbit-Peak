@@ -21,7 +21,10 @@ struct AudioSettingsView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
                 PeakMidnightPageHeading(section: .audio, title: "Audio")
-                if midnight { PeakMidnightModuleHero(section: .audio) }
+                if midnight {
+                    PeakMidnightModuleHero(section: .audio)
+                    PeakSoundWorkbench()
+                }
 
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Notch")
@@ -524,5 +527,76 @@ private struct AudioShortcutRow: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 10)
+    }
+}
+
+// Explicit device controls over the existing audio engine. No new audio taps,
+// no simulated 8D/surround effect, and no background device switching.
+private struct PeakSoundWorkbench: View {
+    @ObservedObject private var audio = MultiAudioManager.shared
+    @State private var status = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            HStack {
+                PeakMidnightModuleIcon(symbol: "waveform", size: 34)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Orbit Sound").font(.headline)
+                    Text("Seleção de saída e ajustes estéreo por dispositivo.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            if audio.availableOutputDevices.isEmpty {
+                Text("Nenhuma saída de áudio disponível.").font(.caption).foregroundStyle(.secondary)
+            }
+            ForEach(audio.availableOutputDevices) { device in
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Image(systemName: "speaker.wave.2").foregroundStyle(PeakMidnightPalette.glacier)
+                        Text(device.name).font(.subheadline.weight(.medium))
+                        Spacer(minLength: 0)
+                        if audio.defaultOutputDeviceID == device.id {
+                            Text("Saída atual").font(.caption2).foregroundStyle(.secondary)
+                        } else {
+                            Button("Usar saída") {
+                                audio.setSystemDefaultOutput(uid: device.uid) { ok in
+                                    Task { @MainActor in status = ok ? "Saída selecionada." : "Não foi possível alterar a saída." }
+                                }
+                            }.buttonStyle(PeakMidnightActionStyle())
+                        }
+                    }
+                    HStack {
+                        Text("Presets de EQ").font(.caption).foregroundStyle(.secondary)
+                        Spacer(minLength: 0)
+                        Button("Neutro") { preset(device, bass: 0, treble: 0) }
+                            .buttonStyle(PeakMidnightActionStyle())
+                        Button("Voz") { preset(device, bass: -3, treble: 2) }
+                            .buttonStyle(PeakMidnightActionStyle())
+                        Button("Graves") { preset(device, bass: 3, treble: -1) }
+                            .buttonStyle(PeakMidnightActionStyle())
+                    }
+                }
+                .padding(12).background(PeakMidnightSurface(radius: 12))
+            }
+            Text("Presets substituem somente a curva de EQ e o ganho de graves do dispositivo escolhido; volume, balanço e atraso permanecem.")
+                .font(.caption).foregroundStyle(.secondary)
+            if !status.isEmpty { Text(status).font(.caption).foregroundStyle(.secondary) }
+        }
+        .padding(17).background(PeakMidnightSurface(radius: 19))
+    }
+
+    private func preset(_ device: AudioDevice, bass: Double, treble: Double) {
+        var settings = audio.deviceSettings[device.id] ?? AudioDeviceSettings()
+        let count = AudioEQ.flat.count
+        settings.customEQGains = (0..<count).map { index in
+            let position = Double(index) / Double(max(1, count - 1))
+            if position < 0.25 { return bass * (1 - position / 0.25) }
+            if position > 0.5 { return treble * ((position - 0.5) / 0.5) }
+            return 0
+        }
+        settings.bassGain = 0
+        audio.updateSettings(for: device.id, settings: settings)
+        status = "Preset solicitado. Confira o efeito no áudio."
     }
 }

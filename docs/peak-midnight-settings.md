@@ -9,3 +9,6 @@ Settings-only custom native Button sidebar with canonical Click matched-geometry
 
 ## Tools pass
 Clipboard workbench and File Shelf workbench use the same 19 pt Midnight panels, 34 pt module icons, canonical action styles and local services. Audio and Snap Zones gain the page heading and module hero. Existing bindings untouched; no external notch geometry edits. New PT-BR strings are intentionally direct in these tools; further locale catalog integration pending.
+
+## Consolidation pass
+Added settings-only Space / Display / Bar / Sound / Vault workbenches with canonical Midnight panels, app selection, graphical window presets, per-device controls, explicit action feedback, and editable snippet lists. Added note import, battery system controls and App Activities heading. No notch, central, logo or existing setting-key changes; reduced background load by using explicit actions and existing services. Runtime visual inspection pending.

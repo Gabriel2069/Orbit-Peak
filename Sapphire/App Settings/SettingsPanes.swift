@@ -2219,6 +2219,7 @@ struct NotesSettingsView: View {
                 if midnight {
                     PeakMidnightModuleHero(section: .notes)
                     PeakQuickNotesSettingsView()
+                    PeakNoteImportView()
                 }
 
                 VStack(alignment: .leading, spacing: 0) {
@@ -2371,6 +2372,7 @@ struct ClipboardSettingsView: View {
                 if midnight {
                     PeakMidnightModuleHero(section: .clipboard)
                     PeakClipboardWorkbench()
+                    PeakSnippetWorkbench()
                 }
 
                 RequiredPermissionsView(section: .clipboard)
@@ -4325,7 +4327,10 @@ struct SnapZonesSettingsView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 25) {
                 PeakMidnightPageHeading(section: .snapZones, title: "Snap Zones & Planes")
-                if midnight { PeakMidnightModuleHero(section: .snapZones) }
+                if midnight {
+                    PeakMidnightModuleHero(section: .snapZones)
+                    PeakWindowWorkbench()
+                }
 
                 VStack(alignment: .leading, spacing: 0) {
                     ToggleRow(
@@ -7484,6 +7489,7 @@ struct ModernBatteryStatsView: View {
                 if debugMode.isEnabled {
                     BatteryDebugMenu()
                 }
+                if midnight { PeakPowerWorkbench() }
                 DateRangePickerView(selection: $selectedTimeRange)
                 Text("Battery information is read locally. Advanced charging and fan controls are not included in this edition.")
                     .font(.caption)
@@ -9019,7 +9025,10 @@ struct HUDSettingsView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
                 PeakMidnightPageHeading(section: .hud, title: "HUD")
-                if midnight { PeakMidnightModuleHero(section: .hud) }
+                if midnight {
+                    PeakMidnightModuleHero(section: .hud)
+                    PeakDisplayWorkbench()
+                }
 
                 // MARK: HUD Appearance
                 VStack(alignment: .leading, spacing: 0) {
@@ -11832,7 +11841,10 @@ struct AppearanceSettingsView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: midnight ? 18 : 40) {
                 PeakMidnightPageHeading(section: .appearance, title: "Appearance")
-                if midnight { PeakMidnightModuleHero(section: .appearance) }
+                if midnight {
+                    PeakMidnightModuleHero(section: .appearance)
+                    PeakMenuBarWorkbench()
+                }
                 DisplaySettingsView()
                 NotchAppearanceDisplaySection()
                 MenuBarHidingSettingsView()
@@ -14785,5 +14797,400 @@ private struct PeakShelfWorkbench: View {
             if !status.isEmpty { Text(status).font(.caption).foregroundStyle(.secondary) }
         }
         .padding(17).background(PeakMidnightSurface(radius: 19))
+    }
+}
+
+
+// Direct, user-triggered layouts built on the existing AX snapping engine.
+// No global event tap, polling, or changes to approved notch geometry.
+private struct PeakWindowWorkbench: View {
+    @State private var apps: [NSRunningApplication] = []
+    @State private var selectedPID: pid_t = 0
+    @State private var status = ""
+    private struct Preset: Identifiable {
+        let id: String
+        let title: String
+        let icon: String
+        let zone: SnapZone
+        init(_ id: String, _ title: String, _ icon: String, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) {
+            self.id = id; self.title = title; self.icon = icon
+            self.zone = SnapZone(x: x, y: y, width: w, height: h)
+        }
+    }
+    private let presets = [
+        Preset("left", "Esquerda", "rectangle.lefthalf.filled", 0, 0, 0.5, 1),
+        Preset("right", "Direita", "rectangle.righthalf.filled", 0.5, 0, 0.5, 1),
+        Preset("top", "Superior", "rectangle.tophalf.filled", 0, 0, 1, 0.5),
+        Preset("bottom", "Inferior", "rectangle.bottomhalf.filled", 0, 0.5, 1, 0.5),
+        Preset("large", "Dois terços", "rectangle.split.3x1", 0, 0, 2.0 / 3.0, 1),
+        Preset("small", "Um terço", "rectangle.split.3x1", 2.0 / 3.0, 0, 1.0 / 3.0, 1),
+        Preset("tl", "Canto superior E", "rectangle.split.2x2", 0, 0, 0.5, 0.5),
+        Preset("tr", "Canto superior D", "rectangle.split.2x2", 0.5, 0, 0.5, 0.5),
+        Preset("bl", "Canto inferior E", "rectangle.split.2x2", 0, 0.5, 0.5, 0.5),
+        Preset("br", "Canto inferior D", "rectangle.split.2x2", 0.5, 0.5, 0.5, 0.5),
+        Preset("center", "Centralizar", "rectangle.center.inset.filled", 0.1, 0.1, 0.8, 0.8),
+        Preset("max", "Maximizar", "rectangle", 0, 0, 1, 1)
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                PeakMidnightModuleIcon(symbol: "rectangle.split.2x2", size: 34)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Orbit Space").font(.headline)
+                    Text("Organize a janela principal de um aplicativo aberto.").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Button { refresh() } label: { Image(systemName: "arrow.clockwise") }
+                    .buttonStyle(PeakMidnightActionStyle())
+            }
+            Picker("Aplicativo", selection: $selectedPID) {
+                Text("Selecionar aplicativo").tag(pid_t(0))
+                ForEach(apps, id: \.processIdentifier) { app in
+                    Text(app.localizedName ?? app.bundleIdentifier ?? "App").tag(app.processIdentifier)
+                }
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), spacing: 8)], spacing: 8) {
+                ForEach(presets) { preset in
+                    Button {
+                        guard AccessibilityTrustMonitor.isCurrentlyTrusted() else {
+                            status = "Autorize Acessibilidade nas configurações do macOS."
+                            return
+                        }
+                        guard let app = apps.first(where: { $0.processIdentifier == selectedPID }),
+                              !app.isTerminated else { refresh(); return }
+                        SnappingManager.snap(app: app, to: preset.zone)
+                        status = "Comando solicitado. Confira a janela do aplicativo."
+                    } label: {
+                        VStack(spacing: 7) {
+                            GeometryReader { geometry in
+                                let w = geometry.size.width
+                                let h = geometry.size.height
+                                ZStack(alignment: .topLeading) {
+                                    RoundedRectangle(cornerRadius: 5).fill(PeakMidnightPalette.structure)
+                                    RoundedRectangle(cornerRadius: 4).fill(PeakMidnightPalette.glacier.opacity(0.55))
+                                        .frame(width: w * preset.zone.width, height: h * preset.zone.height)
+                                        .offset(x: w * preset.zone.x, y: h * preset.zone.y)
+                                }.clipShape(RoundedRectangle(cornerRadius: 5))
+                            }.frame(height: 40)
+                            Text(preset.title).font(.caption.weight(.medium)).lineLimit(2)
+                        }
+                        .padding(9).frame(maxWidth: .infinity)
+                        .background(PeakMidnightSurface(radius: 12))
+                    }
+                    .buttonStyle(PeakMidnightButtonStyle(radius: 12))
+                    .disabled(selectedPID == 0)
+                }
+            }
+            if !status.isEmpty { Text(status).font(.caption).foregroundStyle(.secondary) }
+        }
+        .padding(17).background(PeakMidnightSurface(radius: 19))
+        .onAppear { refresh() }
+    }
+
+    private func refresh() {
+        apps = NSWorkspace.shared.runningApplications.filter {
+            $0.activationPolicy == .regular && !$0.isTerminated &&
+                $0.bundleIdentifier != Bundle.main.bundleIdentifier
+        }.sorted { ($0.localizedName ?? "").localizedStandardCompare($1.localizedName ?? "") == .orderedAscending }
+        if !apps.contains(where: { $0.processIdentifier == selectedPID }) { selectedPID = 0 }
+    }
+}
+
+// Explicit per-screen brightness, using the existing native/DDC/software path.
+// Draft sliders never write repeatedly to hardware while being dragged.
+private struct PeakDisplayWorkbench: View {
+    @State private var displays: [Display] = []
+    @State private var drafts: [UInt32: Double] = [:]
+    @State private var status = ""
+    var body: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            HStack {
+                PeakMidnightModuleIcon(symbol: "display", size: 34)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Orbit Display").font(.headline)
+                    Text("Brilho individual · aplique após ajustar.").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Button { reload() } label: { Image(systemName: "arrow.clockwise") }
+                    .buttonStyle(PeakMidnightActionStyle())
+            }
+            if displays.isEmpty { Text("Nenhum monitor disponível.").font(.caption).foregroundStyle(.secondary) }
+            ForEach(displays, id: \.identifier) { display in
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Image(systemName: display.isBuiltIn() ? "laptopcomputer" : "display")
+                            .foregroundStyle(PeakMidnightPalette.glacier)
+                        Text(display.name).font(.subheadline.weight(.medium))
+                        Spacer(minLength: 0)
+                        Text(verbatim: "\(Int((drafts[display.identifier] ?? 1) * 100))%")
+                            .font(.caption.monospacedDigit())
+                    }
+                    HStack {
+                        Slider(value: Binding(
+                            get: { drafts[display.identifier] ?? 1 },
+                            set: { drafts[display.identifier] = $0 }
+                        ), in: 0.15...1)
+                        Button("Aplicar") {
+                            guard let live = DisplayManager.shared.display(for: display.identifier),
+                                  let value = drafts[display.identifier] else { return }
+                            let ok = live.setBrightness(Float(value))
+                            status = ok ? "Ajuste aceito pelo controlador." : "Este monitor não aceitou o ajuste."
+                            reload()
+                        }.buttonStyle(PeakMidnightActionStyle(prominent: true))
+                    }
+                }
+                .padding(12).background(PeakMidnightSurface(radius: 12))
+            }
+            HStack {
+                Button("Restaurar brilho por software") {
+                    DisplayManager.shared.restoreSoftwareDimming()
+                    reload()
+                }.buttonStyle(PeakMidnightActionStyle())
+                Spacer(minLength: 0)
+            }
+            if !status.isEmpty { Text(status).font(.caption).foregroundStyle(.secondary) }
+        }
+        .padding(17).background(PeakMidnightSurface(radius: 19))
+        .onAppear { reload() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in reload() }
+    }
+
+    private func reload() {
+        displays = DisplayManager.shared.getAllDisplays().filter { !$0.isDummy && !$0.isVirtual }
+        drafts = Dictionary(uniqueKeysWithValues: displays.map {
+            let value = Double($0.getBrightness())
+            return ($0.identifier, value.isFinite ? min(1, max(0.15, value)) : 1)
+        })
+    }
+}
+
+// Use the existing menu-bar catalog/search, not a second accessibility monitor.
+private struct PeakMenuBarWorkbench: View {
+    @EditingSettings var settings: SettingsEditingSession
+    @State private var status = ""
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                PeakMidnightModuleIcon(symbol: "menubar.rectangle", size: 34)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Orbit Bar").font(.headline)
+                    Text("Pesquisa, organização e aparência da barra de menus.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 8) {
+                Button {
+                    guard AccessibilityTrustMonitor.isCurrentlyTrusted() else {
+                        status = "Autorize Acessibilidade para pesquisar os itens da barra."
+                        return
+                    }
+                    MenuBarSearchPanelController.shared.open()
+                } label: { Label("Buscar itens", systemImage: "magnifyingglass") }
+                    .buttonStyle(PeakMidnightActionStyle(prominent: true))
+                Button("Ajustes do macOS") {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.ControlCenter-Settings.extension") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }.buttonStyle(PeakMidnightActionStyle())
+                Spacer(minLength: 0)
+            }
+            if !settings.settings.menuBarEnabled {
+                Text("Ative a organização de ícones nos controles de ocultação abaixo.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if !status.isEmpty { Text(status).font(.caption).foregroundStyle(.secondary) }
+        }
+        .padding(17).background(PeakMidnightSurface(radius: 19))
+    }
+}
+
+// User-authored, local plain-text snippets. No keyboard interception or
+// auto-expansion, no cloud service, and no automatic clipboard capture.
+private struct PeakSnippetWorkbench: View {
+    private struct Snippet: Codable, Identifiable {
+        var id = UUID()
+        var name: String
+        var value: String
+    }
+    @AppStorage("OrbitPeak.vault.snippets.v1") private var encoded = Data()
+    @State private var name = ""
+    @State private var value = ""
+    @State private var query = ""
+    @State private var editingID: UUID?
+    @State private var pendingDelete: UUID?
+    @State private var confirmingDelete = false
+    @State private var status = ""
+
+    private var snippets: [Snippet]? {
+        encoded.isEmpty ? [] : try? JSONDecoder().decode([Snippet].self, from: encoded)
+    }
+    private var filtered: [Snippet] {
+        (snippets ?? []).filter {
+            query.isEmpty || ($0.name + " " + $0.value).localizedCaseInsensitiveContains(query)
+        }
+    }
+    private var canSave: Bool {
+        snippets != nil && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+            !value.isEmpty && name.utf8.count <= 200 && value.utf8.count <= 64_000 &&
+            (editingID != nil || (snippets?.count ?? 100) < 100)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                PeakMidnightModuleIcon(symbol: "text.badge.plus", size: 34)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Snippets").font(.headline)
+                    Text("Textos reutilizáveis neste Mac. Não armazene senhas ou segredos.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            TextField("Nome", text: $name).textFieldStyle(.roundedBorder)
+            TextEditor(text: $value).font(.system(size: 13))
+                .scrollContentBackground(.hidden)
+                .frame(minHeight: 76, maxHeight: 140).padding(8)
+                .background(PeakMidnightSurface(radius: 12))
+                .accessibilityLabel("Conteúdo do snippet")
+            HStack {
+                if editingID != nil { Button("Cancelar") { clearEditor() }.buttonStyle(PeakMidnightActionStyle()) }
+                Spacer(minLength: 0)
+                Button(editingID == nil ? "Adicionar" : "Salvar") {
+                    guard var items = snippets, canSave else { return }
+                    if let id = editingID {
+                        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+                        items[index].name = name
+                        items[index].value = value
+                    } else {
+                        items.insert(Snippet(name: name, value: value), at: 0)
+                    }
+                    if store(items) { clearEditor(); status = "Snippet salvo." }
+                }.buttonStyle(PeakMidnightActionStyle(prominent: true)).disabled(!canSave)
+            }
+            ClearableSearchField(placeholder: "Buscar snippets", text: $query)
+                .padding(10).background(PeakMidnightSurface(radius: 12))
+            if snippets == nil {
+                Text("O armazenamento não pôde ser lido. O original foi preservado.")
+                    .font(.caption).foregroundStyle(.orange)
+            }
+            ForEach(filtered) { snippet in
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(snippet.name).font(.subheadline.weight(.medium))
+                        Text(snippet.value).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                    Spacer(minLength: 0)
+                    Button {
+                        ClipboardManager.shared.writePlainText(snippet.value) { ok in
+                            status = ok ? "Copiado." : "Não foi possível copiar."
+                        }
+                    } label: { Image(systemName: "doc.on.doc") }.buttonStyle(PeakMidnightActionStyle()).accessibilityLabel("Copiar")
+                    Button {
+                        editingID = snippet.id; name = snippet.name; value = snippet.value
+                    } label: { Image(systemName: "pencil") }.buttonStyle(PeakMidnightActionStyle()).accessibilityLabel("Editar")
+                    Button {
+                        pendingDelete = snippet.id; confirmingDelete = true
+                    } label: { Image(systemName: "trash") }.buttonStyle(PeakMidnightActionStyle()).accessibilityLabel("Excluir")
+                }.padding(8).background(PeakMidnightSurface(radius: 12))
+            }
+            if !status.isEmpty { Text(status).font(.caption).foregroundStyle(.secondary) }
+        }
+        .padding(17).background(PeakMidnightSurface(radius: 19))
+        .confirmationDialog("Excluir este snippet?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+            Button("Excluir", role: .destructive) {
+                if let id = pendingDelete, var items = snippets {
+                    items.removeAll { $0.id == id }
+                    if store(items), editingID == id { clearEditor() }
+                }
+                pendingDelete = nil
+            }
+            Button("Cancelar", role: .cancel) { pendingDelete = nil }
+        }
+    }
+
+    private func clearEditor() { editingID = nil; name = ""; value = "" }
+    @discardableResult private func store(_ items: [Snippet]) -> Bool {
+        guard let data = try? JSONEncoder().encode(items) else { status = "Não foi possível salvar."; return false }
+        encoded = data; return true
+    }
+}
+
+// Import plain-text notes explicitly. Apple Notes sharing remains native;
+// this does not read the private Notes database or claim background sync.
+private struct PeakNoteImportView: View {
+    @State private var candidateTitle = ""
+    @State private var candidateBody = ""
+    @State private var confirmImport = false
+    @State private var status = ""
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                PeakMidnightModuleIcon(symbol: "square.and.arrow.down", size: 34)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Importar notas").font(.headline)
+                    Text("Arquivos TXT e Markdown em UTF-8, até 1 MB.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Button("Selecionar") { choose() }.buttonStyle(PeakMidnightActionStyle())
+            }
+            if !status.isEmpty { Text(status).font(.caption).foregroundStyle(.secondary) }
+        }
+        .padding(17).background(PeakMidnightSurface(radius: 19))
+        .confirmationDialog("Adicionar uma cópia a Orbit Peak?", isPresented: $confirmImport, titleVisibility: .visible) {
+            Button("Importar") {
+                NotesManager.shared.addNote(title: candidateTitle, body: candidateBody)
+                candidateTitle = ""; candidateBody = ""; status = "Nota adicionada."
+            }
+            Button("Cancelar", role: .cancel) { candidateTitle = ""; candidateBody = "" }
+        } message: { Text(candidateTitle) }
+    }
+    private func choose() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.plainText, UTType(filenameExtension: "md") ?? .plainText]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+            guard values.isRegularFile == true, let size = values.fileSize, size > 0, size <= 1_048_576 else {
+                status = "Arquivo inválido ou muito grande."; return
+            }
+            candidateBody = try String(contentsOf: url, encoding: .utf8)
+            candidateTitle = url.deletingPathExtension().lastPathComponent
+            confirmImport = true
+        } catch { status = error.localizedDescription }
+    }
+}
+
+// No helper or pmset invocation: reflect the actual OS state and open Apple's
+// supported controls. Never pretend to impose a charging limit.
+private struct PeakPowerWorkbench: View {
+    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                PeakMidnightModuleIcon(symbol: "battery.75percent", size: 34)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Energia do sistema").font(.headline)
+                    Text(lowPower ? "Modo de pouca energia ativo" : "Modo de pouca energia inativo")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Button("Ajustes de bateria") {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.Battery-Settings.extension") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }.buttonStyle(PeakMidnightActionStyle())
+            }
+            Text("Limite de carga e gerenciamento térmico dependem dos controles oferecidos pelo macOS e pelo hardware.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(17).background(PeakMidnightSurface(radius: 19))
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
     }
 }
