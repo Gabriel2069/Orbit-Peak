@@ -1261,7 +1261,7 @@ class UpdateChecker: NSObject, ObservableObject, @preconcurrency URLSessionDownl
                                                  directory: directory, archiveDirectory: archive.deletingLastPathComponent())
                 stage = nil // replacement process owns the directory
                 await MainActor.run {
-                    SettingsModel.shared.commitNow()
+                    SettingsModel.shared.flushPendingSave()
                     NSApp.terminate(nil)
                 }
             } catch {
