@@ -10,6 +10,8 @@ on:
       - 'Sapphire/**'
       - 'Sapphire.xcodeproj/**'
       - 'config/**'
+      - 'branding/orbit-peak/**'
+      - 'script/render-peak-icon.swift'
 
 permissions:
   contents: read
@@ -30,6 +32,8 @@ jobs:
           persist-credentials: false
       - name: Prepare independent public app
         run: python3 script/peak_prepare_public.py
+      - name: Render approved Crivo 06 native icon
+        run: swift script/render-peak-icon.swift
       - name: Compile public Apple Silicon sources
         shell: bash
         run: |
