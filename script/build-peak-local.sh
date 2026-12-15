@@ -69,7 +69,25 @@ codesign --verify --deep --strict "$VERIFY/Orbit Peak.app"
 ln -s /Applications "$STAGE/Applications"
 printf '%s\n' 'Orbit Peak public preview. Quit Sapphire before opening Peak. This is an ad-hoc signed, non-notarized build. Import your backup in Settings. Privileged battery controls and private extensions are not included. No automated runtime validation has been completed.' > "$STAGE/READ-ME.txt"
 hdiutil create -ov -volname 'Orbit Peak' -srcfolder "$STAGE" -format UDZO dist/Orbit-Peak-arm64.dmg
-hdiutil verify dist/Orbit-Peak-arm64.dmg
+# hdiutil can briefly report EAGAIN immediately after closing a new image.
+# Retry only that transient condition; all other verification failures are fatal.
+verified=0
+for delay in 0 2 5 10 20 30; do
+  if [ "$delay" -gt 0 ]; then sleep "$delay"; fi
+  if verify_output="$(hdiutil verify dist/Orbit-Peak-arm64.dmg 2>&1)"; then
+    printf '%s\n' "$verify_output"
+    verified=1
+    break
+  fi
+  printf '%s\n' "$verify_output" >&2
+  if ! printf '%s\n' "$verify_output" | grep -Fqi 'Resource temporarily unavailable'; then
+    exit 1
+  fi
+done
+if [ "$verified" -ne 1 ]; then
+  echo 'DMG verification did not complete; refusing to publish.' >&2
+  exit 1
+fi
 (cd dist && shasum -a 256 Orbit-Peak-arm64.dmg Orbit-Peak-arm64.zip > SHA256SUMS.txt)
 
 OUT="$(mktemp -d "$HOME/Downloads/Orbit-Peak-local.XXXXXXXX")"
